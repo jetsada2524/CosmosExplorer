@@ -54,8 +54,8 @@ const PANEL_RADIUS : int = 32
 const FONT_TITLE   : int = 56
 const FONT_HEADING : int = 34
 const FONT_BODY    : int = 30
-const FONT_SMALL   : int = 22
-const FONT_TINY    : int = 20
+const FONT_SMALL   : int = 28
+const FONT_TINY    : int = 24
 
 # ── Difficulty colors ──────────────────────────────────────────
 const DIFF_COLORS: Array[Color] = [
@@ -211,6 +211,27 @@ static func apply_cosmos_bg(scene_root: Node) -> void:
     new_bg.z_index = -100
     scene_root.add_child(new_bg)
     scene_root.move_child(new_bg, 0)
+
+# ── กรอบการ์ด Sci-Fi ของป้ายชื่อดาว (หน้าเลือกดาว, T-11) ──────────────
+# planet_card_frame_small.png = planet_card_frame.png ครอปขอบโปร่งใสแล้วย่อ 10% (257×136)
+# ขอบกรอบในภาพย่อ: ซ้าย/ขวา 19, บน 24 (รวมแท็บกลางบน), ล่าง 19 px → ยืดแบบ 9-slice ได้ทุกขนาด
+const PLANET_CARD_TEX := "res://assets/ui/planet_card_frame_small.png"
+
+func planet_card_style() -> StyleBox:
+    var tex := load(PLANET_CARD_TEX) as Texture2D
+    if tex == null:
+        return make_panel_style(Color(0.07, 0.05, 0.18, 0.80), Color(0.62, 0.52, 0.92, 0.75), 12, 2, 8)
+    var sb := StyleBoxTexture.new()
+    sb.texture = tex
+    sb.texture_margin_left   = 19
+    sb.texture_margin_right  = 19
+    sb.texture_margin_top    = 24
+    sb.texture_margin_bottom = 19
+    sb.content_margin_left   = 19
+    sb.content_margin_right  = 19
+    sb.content_margin_top    = 17
+    sb.content_margin_bottom = 12
+    return sb
 
 func make_panel_style(
         bg: Color            = C_BG_CARD,

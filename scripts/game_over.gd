@@ -18,7 +18,8 @@ const ENCOURAGE_MESSAGES: Array[String] = [
 	"อย่าเพิ่งท้อ! นักบินตัวจริงฝึกซ้อมทุกวัน 💪",
 	"เกือบถึงแล้ว! ลองอีกครั้งนะ 🚀",
 	"ประสบการณ์คือครู ลองอีกที! ⭐",
-	"Neil Armstrong ก็เคยล้มเหลวมาก่อน! 🌙",
+	"รู้ไหม? อุกกาบาตส่วนใหญ่ลุกไหม้หมดก่อนถึงพื้นโลก 🌠",
+	"รู้ไหม? ดาวหางมีหางชี้ออกจากดวงอาทิตย์เสมอ ☄️",
 	"หลบอุกกาบาตให้ได้ครั้งนี้! ☄️",
 ]
 
@@ -152,8 +153,6 @@ func _populate_results() -> void:
 	]
 	if GameManager.current_hp <= 0.0:
 		reason_label.text = "💥 ยานถูกทำลาย!"
-	elif GameManager.current_energy <= 0.0:
-		reason_label.text = "🔋 พลังงานหมด!"
 	else:
 		reason_label.text = "⏰ หมดเวลา!"
 	encourage_label.text = ENCOURAGE_MESSAGES[randi() % ENCOURAGE_MESSAGES.size()]

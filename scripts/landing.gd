@@ -667,29 +667,32 @@ const T_ENGINE_OFF   := 1.3      # ไอพ่นค่อย ๆ ดับห�
 
 # jets = จุดปากท่อไอพ่น (พิกัดในโมเดล), jet_w = ความกว้างลำไอพ่น
 # bottom = จุดต่ำสุดของโมเดล (ใช้วางให้ฐานยานแตะพื้นพอดี)
+# โมเดลยานชุดใหม่ (09/12/2026) — assets/models/ships/ship1-3.glb ที่ทีมสร้างใน Blender
+# (KittyCruiser / NightRaptor / EmberPod) แกนเดียวกับชุดเดิม: Y ขึ้น, หัวยาน −Z, ท้าย +Z
+# พิกัด jets = จุดปล่อยไอพ่นลงพื้น (แกน Godot ของโมเดล); bottom = ระดับต่ำสุดของโมเดล (Y)
 const SHIPS3D: Array = [
-    {   # 0 Explorer (ship1) — แผ่นไอพ่นใหญ่ใต้ท้อง + บูสเตอร์ท้าย 2 ตัว
+    {   # 0 KittyCruiser (ship1, ฟ้า) — ไอพ่นใต้ท้อง + ไอพ่นท้ายลำ
         "path": "res://assets/models/ships/ship1.glb",
-        "scale": 0.60, "yaw": -118.0, "pitch": 9.0, "bottom": -0.99,
-        "jets": [Vector3(0.0, -0.92, -0.30), Vector3(0.42, -0.46, 1.35), Vector3(-0.42, -0.46, 1.35)],
-        "jet_w": [1.30, 0.62, 0.62],
-        "tint": Color(1.00, 0.82, 0.52),
-        "flames": "BoosterFlames",
+        "scale": 0.66, "yaw": -118.0, "pitch": 9.0, "bottom": 0.06,
+        "jets": [Vector3(0.0, 0.06, -0.05), Vector3(0.0, 0.55, 1.10)],
+        "jet_w": [1.25, 0.55],
+        "tint": Color(0.55, 0.88, 1.00),
+        "flames": "Flames",
     },
-    {   # 1 Wing (ship2) — เครื่องยนต์คู่ใต้ปีก
+    {   # 1 NightRaptor (ship2, ม่วง) — ไอพ่นยกตัวใต้ช่องรับอากาศ 2 ข้าง
         "path": "res://assets/models/ships/ship2.glb",
-        "scale": 0.50, "yaw": -118.0, "pitch": 9.0, "bottom": -0.44,
-        "jets": [Vector3(0.64, -0.36, 1.15), Vector3(-0.64, -0.36, 1.15)],
-        "jet_w": [0.90, 0.90],
-        "tint": Color(1.00, 0.74, 0.94),
-        "flames": "EngineFlames",
+        "scale": 0.34, "yaw": -118.0, "pitch": 9.0, "bottom": 0.0,
+        "jets": [Vector3(0.95, 0.0, 0.30), Vector3(-0.95, 0.0, 0.30)],
+        "jet_w": [1.10, 1.10],
+        "tint": Color(0.80, 0.62, 1.00),
+        "flames": "Flames",
     },
-    {   # 2 Comet pod (ship3) — เครื่องยนต์หลักกลางฐาน ระหว่างขาลงจอด 4 ขา
+    {   # 2 EmberPod (ship3, ส้ม) — ไอพ่นหลักใต้ฐาน ระหว่างขาลงจอด 4 ขา
         "path": "res://assets/models/ships/ship3.glb",
-        "scale": 0.76, "yaw": 156.0, "pitch": 7.0, "bottom": -0.02,
-        "jets": [Vector3(0.0, 0.17, 0.0)],
-        "jet_w": [1.75],
-        "tint": Color(1.00, 0.84, 0.52),
+        "scale": 0.68, "yaw": 156.0, "pitch": 7.0, "bottom": -0.06,
+        "jets": [Vector3(0.0, 0.20, 0.13)],
+        "jet_w": [1.60],
+        "tint": Color(1.00, 0.70, 0.35),
         "flames": "",
     },
 ]

@@ -366,7 +366,7 @@ func _rebuild_keys() -> void:
 
     var bksp := Button.new()
     bksp.text = "\u232b"
-    bksp.custom_minimum_size = Vector2(104, _kh)
+    bksp.custom_minimum_size = Vector2(150, _kh)   # ปุ่มลบใหญ่ขึ้น กดง่ายบนจอสัมผัส
     bksp.pressed.connect(_on_backspace)
     _style_key(bksp, true)
     row3.add_child(bksp)
@@ -381,12 +381,12 @@ func _rebuild_keys() -> void:
     _style_key(lang_btn, true)
     row4.add_child(lang_btn)
 
-    var at_btn := Button.new()
-    at_btn.text = "@"
-    at_btn.custom_minimum_size = Vector2(96, _kh)
-    at_btn.pressed.connect(func(): _type_char("@"))
-    _style_key(at_btn, true)
-    row4.add_child(at_btn)
+    var clear_btn := Button.new()
+    clear_btn.text = "ล้าง"
+    clear_btn.custom_minimum_size = Vector2(136, _kh)
+    clear_btn.pressed.connect(_on_clear)
+    _style_key(clear_btn, true)
+    row4.add_child(clear_btn)
 
     var space := Button.new()
     space.text = "space"
@@ -530,6 +530,14 @@ func _on_backspace() -> void:
         _target.text = t.left(pos - 1) + t.substr(pos)
         _target.caret_column = pos - 1
         _target.text_changed.emit(_target.text)
+
+
+func _on_clear() -> void:
+    if _target == null:
+        return
+    _target.text = ""
+    _target.caret_column = 0
+    _target.text_changed.emit(_target.text)
 
 
 func _on_enter() -> void:

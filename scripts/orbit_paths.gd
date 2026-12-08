@@ -22,6 +22,7 @@ func _draw_glow_ellipse(rx: float, ry: float) -> void:
 	for i in range(segments + 1):
 		var t := TAU * float(i) / float(segments)
 		pts.append(Vector2(cos(t) * rx, sin(t) * ry))
-	draw_polyline(pts, Color(1.0, 0.86, 0.62, 0.07), 12.0, true)
-	draw_polyline(pts, Color(1.0, 0.90, 0.72, 0.16), 5.0, true)
-	draw_polyline(pts, Color(1.0, 0.96, 0.88, 0.70), 1.8, true)
+	# ลดความเข้ม (T-11) — เส้นไม่แย่งสายตาจากดาวและป้ายชื่อ
+	draw_polyline(pts, Color(1.0, 0.86, 0.62, 0.04), 10.0, true)
+	draw_polyline(pts, Color(1.0, 0.90, 0.72, 0.09), 4.0, true)
+	draw_polyline(pts, Color(1.0, 0.96, 0.88, 0.38), 1.5, true)

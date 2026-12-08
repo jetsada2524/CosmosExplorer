@@ -69,6 +69,34 @@ const ITEM_LIGHT_ENERGY  := 1.2     # ความสว่างไฟรอบ
 const ITEM_PICKUP_R      := 1.80    # รัศมีเก็บ item (แกน X) — ขยายตาม item ที่ใหญ่ขึ้น 3 เท่า
 const STEER_SAFETY       := 0.65    # เผื่อเวลาเลี้ยว (0–1)
 
+# ── อุปสรรค 5 ชนิดตาม storyboard (Scene 04) ─────────────────────
+# ดาวเคราะห์น้อย / เศษยาน  = กำแพงในแถว (นิ่ง) — ทุกแถวยังมีทางรอดเสมอ
+# อุกกาบาต / ดาวหาง        = พุ่งเข้าหายาน (อุกกาบาตเล็งตรง, ดาวหางเฉียงข้ามเลน)
+# ฝุ่นดาว                  = เมฆบนเส้นทาง ไม่เสีย HP แต่บังการมองเห็นชั่วคราว
+const OBSTACLE_DAMAGE: Dictionary = {
+    "asteroid": 25.0,   # ก้อนใหญ่ ชนแล้วเสียมาก
+    "debris":   15.0,
+    "meteor":   20.0,
+    "comet":    20.0,
+}
+const DEBRIS_CHANCE_EASY  := 0.25    # โอกาสที่ bar เป็นเศษยาน (ที่เหลือเป็นดาวเคราะห์น้อย)
+const DEBRIS_CHANCE_HARD  := 0.45
+const DUST_CHANCE_EASY    := 0.15    # โอกาสมีฝุ่นดาวบนทางรอดต่อแถว
+const DUST_CHANCE_HARD    := 0.30
+const MOVER_INTERVAL_EASY := 11.0    # ช่วงห่างอุกกาบาต/ดาวหางพุ่งเข้าหา (วินาที)
+const MOVER_INTERVAL_HARD := 4.5
+const COMET_CHANCE_EASY   := 0.25    # ที่เหลือเป็นอุกกาบาต
+const COMET_CHANCE_HARD   := 0.50
+const METEOR_SPEED_MIN    := 20.0    # ความเร็วพุ่งเข้าหา (เพิ่มจากความเร็วยาน)
+const METEOR_SPEED_MAX    := 28.0
+const COMET_SPEED_MIN     := 14.0
+const COMET_SPEED_MAX     := 20.0
+const COMET_DRIFT_MIN     := 3.0     # ความเร็วเฉียงข้ามเลน
+const COMET_DRIFT_MAX     := 5.0
+const MOVER_HIT_R         := 1.5     # รัศมีชนของอุกกาบาต/ดาวหาง (แกน X)
+const DUST_HAZE_HOLD      := 1.5     # ฝุ่นบังเต็มที่กี่วินาที แล้วค่อยจางใน DUST_HAZE_FADE
+const DUST_HAZE_FADE      := 2.0
+
 # ── Movement ─────────────────────────────────────────────────────
 const STEER_RANGE     :=  8.0
 const STEER_SPEED     := 12.0
@@ -164,6 +192,7 @@ var _next_interval: float = 1.5   # set properly in _ready after difficulty read
 var _deco_timer:    float = 0.0   # decorative (top/bottom) zone timer
 var _deco_next:     float = 0.35
 var _next_row_z:    float = -SPAWN_AHEAD   # Z ของแถวถัดไปที่จะ spawn
+var _mover_timer:   float = 6.0            # อุกกาบาต/ดาวหางตัวแรกพุ่งมาหลังเริ่ม 6 วิ
 var _path_x:        float = 0.0            # กลางทางรอดของแถวล่าสุด
 var _prev_cam_z:    float = 0.0            # กันทะลุ hitbox ตอน fps ต่ำ
 
@@ -279,6 +308,7 @@ func _ready() -> void:
     _build_route()
     _update_route(0.0)
     _prepopulate_asteroids()
+    _setup_dust_haze()
 
 # ────────────────────────────────────────────────────────────────
 # COCKPIT SHIP SETUP
@@ -453,7 +483,7 @@ func _update_ship_cockpit(delta: float) -> void:
     var hp_pct   := GameManager.current_hp     / 100.0
     var eng_pct  := GameManager.current_energy / 100.0
     var progress := clampf(GameManager.journey_progress, 0.0, 1.0)
-    var boosting := TouchInput.is_boosting and GameManager.current_energy > 0.0
+    var boosting := TouchInput.is_boosting and GameManager.can_boost()
 
     if _is_ufo:
         # ── UFO: gauge faces change emission color to indicate level ──────
@@ -617,9 +647,117 @@ func _process(delta: float) -> void:
     _update_ship_cockpit(delta)
     _update_zone(delta)
     _update_route(delta)
+    _tick_bg_comets(delta)
+    _update_dust_haze(delta)
+
+# ────────────────────────────────────────────────────────────────
+# ดาวหางฉากหลัง (ตกแต่งเท่านั้น ไม่ชน) — หัวเรืองแสง + หางไฟ particle
+# ตำแหน่งอิงกล้อง (ลอยอยู่ไกล ๆ บนท้องฟ้า) เคลื่อนเฉียงผ่านจอ
+# ────────────────────────────────────────────────────────────────
+const COMET_INTERVAL_MIN := 9.0
+const COMET_INTERVAL_MAX := 16.0
+const COMET_LIFE         := 7.0
+const COMET_COLORS: Array[Color] = [
+    Color(0.55, 0.85, 1.00), Color(1.00, 0.70, 0.35), Color(0.75, 0.55, 1.00)]
+
+var _comet_timer: float = 4.0
+var _bg_comets: Array[Dictionary] = []   # {node, rel, vel, age}
+
+func _tick_bg_comets(delta: float) -> void:
+    _comet_timer -= delta
+    if _comet_timer <= 0.0:
+        _comet_timer = randf_range(COMET_INTERVAL_MIN, COMET_INTERVAL_MAX)
+        _spawn_bg_comet()
+    for i in range(_bg_comets.size() - 1, -1, -1):
+        var c: Dictionary = _bg_comets[i]
+        c["age"] = float(c["age"]) + delta
+        c["rel"] = (c["rel"] as Vector3) + (c["vel"] as Vector3) * delta
+        var node := c["node"] as Node3D
+        if float(c["age"]) > COMET_LIFE or not is_instance_valid(node):
+            if is_instance_valid(node):
+                node.queue_free()
+            _bg_comets.remove_at(i)
+            continue
+        node.position = camera.position + (c["rel"] as Vector3)
+
+var _soft_dot: GradientTexture2D = null
+
+# จุดกลมขอบนุ่ม (ไล่โปร่งจากกลางออกขอบ) สำหรับ particle หางดาวหาง
+func _soft_dot_tex() -> GradientTexture2D:
+    if _soft_dot == null:
+        var g := Gradient.new()
+        g.set_color(0, Color(1, 1, 1, 1))
+        g.set_color(1, Color(1, 1, 1, 0))
+        _soft_dot = GradientTexture2D.new()
+        _soft_dot.gradient = g
+        _soft_dot.fill = GradientTexture2D.FILL_RADIAL
+        _soft_dot.fill_from = Vector2(0.5, 0.5)
+        _soft_dot.fill_to = Vector2(1.0, 0.5)
+        _soft_dot.width = 64
+        _soft_dot.height = 64
+    return _soft_dot
+
+func _spawn_bg_comet() -> void:
+    var side := -1.0 if randf() < 0.5 else 1.0
+    var rel := Vector3(side * randf_range(50.0, 70.0), randf_range(22.0, 38.0), randf_range(-150.0, -120.0))
+    var vel := Vector3(-side * randf_range(16.0, 22.0), randf_range(-5.0, -2.0), 0.0)
+    var col: Color = COMET_COLORS[randi() % COMET_COLORS.size()]
+
+    var head := MeshInstance3D.new()
+    var sph := SphereMesh.new()
+    sph.radius = 1.6
+    sph.height = 3.2
+    sph.radial_segments = 12
+    sph.rings = 6
+    head.mesh = sph
+    var hm := StandardMaterial3D.new()
+    hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    hm.albedo_color = col.lightened(0.6)
+    hm.emission_enabled = true
+    hm.emission = col
+    hm.emission_energy_multiplier = 3.0
+    head.material_override = hm
+
+    var tail := CPUParticles3D.new()
+    tail.amount = 160
+    tail.lifetime = 2.0
+    tail.local_coords = true
+    tail.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+    tail.emission_sphere_radius = 1.0
+    tail.direction = -vel.normalized()
+    tail.spread = 6.0
+    tail.gravity = Vector3.ZERO
+    tail.initial_velocity_min = 14.0
+    tail.initial_velocity_max = 20.0
+    tail.scale_amount_min = 0.6
+    tail.scale_amount_max = 1.2
+    var curve := Curve.new()
+    curve.add_point(Vector2(0.0, 1.0))
+    curve.add_point(Vector2(1.0, 0.0))
+    tail.scale_amount_curve = curve
+    var grad := Gradient.new()
+    grad.set_color(0, Color(col.lightened(0.2), 0.9))
+    grad.set_color(1, Color(col, 0.0))
+    tail.color_ramp = grad
+    var quad := QuadMesh.new()
+    quad.size = Vector2(2.6, 2.6)
+    var pm := StandardMaterial3D.new()
+    pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+    pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+    pm.vertex_color_use_as_albedo = true
+    pm.albedo_texture = _soft_dot_tex()
+    quad.material = pm
+    tail.mesh = quad
+    head.add_child(tail)
+
+    head.position = camera.position + rel
+    add_child(head)
+    _bg_comets.append({"node": head, "rel": rel, "vel": vel, "age": 0.0})
 
 func _move_ship(delta: float) -> void:
-    var boosting := TouchInput.is_boosting and GameManager.current_energy > 0.0
+    var boosting := TouchInput.is_boosting and GameManager.can_boost()
     var spd: float = _fly_speed() * (BOOST_MULT if boosting else 1.0)
     camera.position.z -= spd * delta
     if boosting:
@@ -648,7 +786,7 @@ func _handle_steering(delta: float) -> void:
 # Difficulty 1→5 linearly interpolates between base and hard values
 func _diff_frac() -> float:
     var diff: int = GameManager.selected_planet.get("difficulty", 1)
-    return clampf((diff - 1) / 4.0, 0.0, 1.0)
+    return clampf((diff - 1) / 4.0 + GameSettings.difficulty_offset(), 0.0, 1.0)
 
 func _mid_interval_min() -> float:
     return lerpf(MID_INTERVAL_BASE_MIN, MID_INTERVAL_HARD_MIN, _diff_frac())
@@ -660,11 +798,20 @@ func _mid_count_max() -> int:
     var diff: int = GameManager.selected_planet.get("difficulty", 1)
     return mini(diff, 3)   # 1 at diff-1, 2 at diff-2, 3 at diff-3+
 
-func _tick_spawn(_delta: float) -> void:
+func _tick_spawn(delta: float) -> void:
     # ── Distance-based: spawn แถวใหม่เมื่อขอบมองเห็นเลยแถวถัดไป ──
     while _next_row_z > camera.position.z - SPAWN_AHEAD:
         _spawn_row(_next_row_z)
         _next_row_z -= _row_gap()
+    # ── อุกกาบาต/ดาวหางพุ่งเข้าหา ตามเวลา (ยิ่งดาวยาก ยิ่งถี่) ──
+    _mover_timer -= delta
+    if _mover_timer <= 0.0:
+        var d := _row_diff()
+        _mover_timer = lerpf(MOVER_INTERVAL_EASY, MOVER_INTERVAL_HARD, d) * randf_range(0.8, 1.2)
+        if randf() < lerpf(COMET_CHANCE_EASY, COMET_CHANCE_HARD, d):
+            _spawn_comet_obstacle()
+        else:
+            _spawn_meteor_obstacle()
 
 # ความยาก 0..1 = difficulty ของดาว + ความคืบหน้าของภารกิจ
 func _row_diff() -> float:
@@ -708,6 +855,10 @@ func _spawn_row(z: float) -> void:
         if len_r < w * 0.6: use_left = true
         _place_bar_in(free_l if use_left else free_r, w, z)
 
+    # 3.5) ฝุ่นดาวบนทางรอด (ไม่เสีย HP — ทางรอดยังผ่านได้ แค่มองไม่ค่อยเห็นชั่วคราว)
+    if randf() < lerpf(DUST_CHANCE_EASY, DUST_CHANCE_HARD, d):
+        _spawn_dust_cloud(Vector3(_path_x, BAR_Y, z - gap_z * 0.25), safe_half * 2.0 + 1.5)
+
     # 4) item วางบนทางรอด กึ่งกลางระหว่างแถวนี้กับแถวถัดไป → รางวัลคนที่เดินทางถูก
     #    ถ้าถึงรอบกล่องคำถาม → วางกล่องคำถามแทน item สุ่ม
     var item_pos := Vector3(_path_x, BAR_Y, z - gap_z * 0.5)
@@ -723,7 +874,10 @@ func _place_bar_in(free: Vector2, w: float, z: float) -> void:
         return
     w = minf(w, room)
     var x0 := randf_range(free.x, free.y - w)
-    _spawn_bar(x0 + w * 0.5, w, z)
+    if randf() < lerpf(DEBRIS_CHANCE_EASY, DEBRIS_CHANCE_HARD, _row_diff()):
+        _spawn_debris_bar(x0 + w * 0.5, w, z)
+    else:
+        _spawn_bar(x0 + w * 0.5, w, z)
 
 # ── Bar = parent node + อุกกาบาต Medium หลายก้อนเรียงแนวนอน ─────
 func _spawn_bar(center_x: float, width: float, z: float) -> void:
@@ -743,11 +897,307 @@ func _spawn_bar(center_x: float, width: float, z: float) -> void:
                                 randf_range(-0.30, 0.30))
         bar.add_child(rock)
     bar.set_meta("type",   "threat")
+    bar.set_meta("kind",   "asteroid")
     bar.set_meta("hit",    false)
     bar.set_meta("zone",   "middle")
     bar.set_meta("half_w", width * 0.5)
     meteor_root.add_child(bar)
     _active_meteors.append(bar)
+
+# ────────────────────────────────────────────────────────────────
+# เศษยาน (Space Debris) — ชิ้นโลหะรูปทรงไม่แน่นอน หมุนช้า ๆ เรียงเป็น bar
+# สร้างจาก mesh พื้นฐาน (ไม่ต้องมีโมเดล) : แผ่นเกราะ, ท่อ, กล่องอุปกรณ์, สายไฟ
+# ────────────────────────────────────────────────────────────────
+var _debris_mats: Array[StandardMaterial3D] = []
+
+func _debris_material(i: int) -> StandardMaterial3D:
+    if _debris_mats.is_empty():
+        var defs := [
+            [Color(0.62, 0.68, 0.76), 0.85, 0.40],   # โลหะเทาอมฟ้า
+            [Color(0.80, 0.82, 0.86), 0.70, 0.35],   # แผ่นเกราะขาว
+            [Color(0.72, 0.38, 0.18), 0.30, 0.80],   # สนิม
+            [Color(0.85, 0.22, 0.15), 0.10, 0.60],   # สายไฟแดง
+            [Color(0.12, 0.13, 0.16), 0.20, 0.70],   # สายไฟดำ
+        ]
+        for dd in defs:
+            var m := StandardMaterial3D.new()
+            m.albedo_color = dd[0]
+            m.metallic     = dd[1]
+            m.roughness    = dd[2]
+            m.rim_enabled  = true
+            m.rim          = 0.5
+            _debris_mats.append(m)
+    return _debris_mats[i]
+
+func _make_debris_piece() -> Node3D:
+    var piece := Node3D.new()
+    # แผ่นเกราะหลัก 2–3 แผ่น บิดเบี้ยว
+    for i in randi_range(2, 3):
+        var plate := MeshInstance3D.new()
+        var bm := BoxMesh.new()
+        bm.size = Vector3(randf_range(0.6, 1.1), randf_range(0.08, 0.14), randf_range(0.5, 0.9))
+        plate.mesh = bm
+        plate.material_override = _debris_material(1 if randf() < 0.5 else 0)
+        plate.position = Vector3(randf_range(-0.2, 0.2), randf_range(-0.25, 0.25), randf_range(-0.2, 0.2))
+        plate.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+        piece.add_child(plate)
+    # คราบสนิม
+    var rust := MeshInstance3D.new()
+    var rb := BoxMesh.new()
+    rb.size = Vector3(0.35, 0.16, 0.30)
+    rust.mesh = rb
+    rust.material_override = _debris_material(2)
+    rust.position = Vector3(randf_range(-0.2, 0.2), 0.1, randf_range(-0.2, 0.2))
+    rust.rotation = Vector3(randf() * TAU, randf() * TAU, 0.0)
+    piece.add_child(rust)
+    # ท่อ/เครื่องยนต์
+    var pipe := MeshInstance3D.new()
+    var cm := CylinderMesh.new()
+    cm.top_radius = 0.16
+    cm.bottom_radius = 0.18
+    cm.height = randf_range(0.6, 0.9)
+    cm.radial_segments = 10
+    pipe.mesh = cm
+    pipe.material_override = _debris_material(0)
+    pipe.rotation = Vector3(randf() * TAU, 0.0, randf() * TAU)
+    piece.add_child(pipe)
+    # สายไฟห้อย
+    for i in 2:
+        var wire := MeshInstance3D.new()
+        var wm := CylinderMesh.new()
+        wm.top_radius = 0.025
+        wm.bottom_radius = 0.025
+        wm.height = randf_range(0.5, 0.8)
+        wm.radial_segments = 6
+        wire.mesh = wm
+        wire.material_override = _debris_material(3 + i)
+        wire.position = Vector3(randf_range(-0.25, 0.25), -0.2, randf_range(-0.25, 0.25))
+        wire.rotation = Vector3(randf_range(-0.8, 0.8), 0.0, randf_range(-0.8, 0.8))
+        piece.add_child(wire)
+    piece.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+    piece.set_meta("spin", Vector3(randf_range(-1.2, 1.2), randf_range(-1.2, 1.2), randf_range(-1.2, 1.2)))
+    return piece
+
+func _spawn_debris_bar(center_x: float, width: float, z: float) -> void:
+    var bar := Node3D.new()
+    bar.position = Vector3(center_x, BAR_Y, z)
+    var n := maxi(1, int(ceil(width / BAR_STEP)))
+    var step := width / n
+    for i in n:
+        var piece := _make_debris_piece()
+        piece.scale    = Vector3.ONE * randf_range(1.0, 1.3)
+        piece.position = Vector3(-width * 0.5 + step * (i + 0.5) + randf_range(-0.12, 0.12),
+                                 randf_range(-0.3, 0.3), randf_range(-0.3, 0.3))
+        bar.add_child(piece)
+    bar.set_meta("type",   "threat")
+    bar.set_meta("kind",   "debris")
+    bar.set_meta("hit",    false)
+    bar.set_meta("zone",   "middle")
+    bar.set_meta("half_w", width * 0.5)
+    bar.set_meta("spin_children", true)
+    meteor_root.add_child(bar)
+    _active_meteors.append(bar)
+
+# ────────────────────────────────────────────────────────────────
+# อุกกาบาต (Meteor) — ก้อนลุกเป็นไฟ พุ่งตรงเข้าหาตำแหน่งยานเร็วมาก
+# ดาวหาง (Comet)   — หัวน้ำแข็ง หางยาวสีฟ้า พุ่งเฉียงข้ามเลน
+# ────────────────────────────────────────────────────────────────
+var _meteor_fire_mat: StandardMaterial3D = null
+var _comet_ice_mat:   StandardMaterial3D = null
+
+func _make_trail(col_start: Color, col_end: Color, amount: int, life: float, size: float, additive: bool = true) -> CPUParticles3D:
+    var tr := CPUParticles3D.new()
+    tr.amount = amount
+    tr.lifetime = life
+    tr.local_coords = false   # อนุภาคค้างในโลก → เกิดเป็นหางตามทางที่วิ่งผ่าน
+    tr.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+    tr.emission_sphere_radius = 0.45
+    tr.gravity = Vector3.ZERO
+    tr.spread = 180.0
+    tr.initial_velocity_min = 0.2
+    tr.initial_velocity_max = 0.8
+    tr.scale_amount_min = size * 0.7
+    tr.scale_amount_max = size * 1.2
+    var curve := Curve.new()
+    curve.add_point(Vector2(0.0, 1.0))
+    curve.add_point(Vector2(1.0, 0.1))
+    tr.scale_amount_curve = curve
+    var grad := Gradient.new()
+    grad.set_color(0, col_start)
+    grad.set_color(1, col_end)
+    tr.color_ramp = grad
+    var quad := QuadMesh.new()
+    quad.size = Vector2(1.0, 1.0)
+    var pm := StandardMaterial3D.new()
+    pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    # add = เรืองแสง (ไฟ) แต่ซ้อนกันมากจะกลายเป็นขาว → หางน้ำแข็ง/ฝุ่นใช้ mix ให้คงสี
+    pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+    pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+    pm.vertex_color_use_as_albedo = true
+    pm.albedo_texture = _soft_dot_tex()
+    quad.material = pm
+    tr.mesh = quad
+    return tr
+
+func _spawn_meteor_obstacle() -> void:
+    var rock := _make_meteor(false)
+    if rock == null:
+        return
+    if _meteor_fire_mat == null:
+        _meteor_fire_mat = StandardMaterial3D.new()
+        _meteor_fire_mat.albedo_color = Color(0.35, 0.10, 0.04)
+        _meteor_fire_mat.emission_enabled = true
+        _meteor_fire_mat.emission = Color(1.0, 0.42, 0.08)
+        _meteor_fire_mat.emission_energy_multiplier = 2.2
+        _meteor_fire_mat.roughness = 0.8
+    for mi in rock.find_children("*", "MeshInstance3D", true, false):
+        (mi as MeshInstance3D).material_override = _meteor_fire_mat
+    rock.scale = Vector3.ONE * 1.25
+    var root := Node3D.new()
+    root.add_child(rock)
+    root.add_child(_make_trail(Color(1.0, 0.50, 0.12, 0.55), Color(0.55, 0.10, 0.02, 0.0), 70, 0.8, 1.3))
+    # เล็งตำแหน่งยานตอนเกิด → ต้องเลี้ยวหลบ (เลี้ยวพ้นได้ทันใน ~0.3 วิ มีเวลาเห็นราว 2 วิ)
+    var x := clampf(camera.position.x + randf_range(-0.6, 0.6), -LANE_HALF, LANE_HALF)
+    root.position = Vector3(x, BAR_Y, camera.position.z - SPAWN_AHEAD)
+    _add_mover(root, "meteor", Vector3(0.0, 0.0, randf_range(METEOR_SPEED_MIN, METEOR_SPEED_MAX)))
+
+func _spawn_comet_obstacle() -> void:
+    if _comet_ice_mat == null:
+        _comet_ice_mat = StandardMaterial3D.new()
+        _comet_ice_mat.albedo_color = Color(0.62, 0.86, 1.0)
+        _comet_ice_mat.emission_enabled = true
+        _comet_ice_mat.emission = Color(0.30, 0.65, 1.0)
+        _comet_ice_mat.emission_energy_multiplier = 0.8
+        _comet_ice_mat.roughness = 0.15
+        _comet_ice_mat.metallic = 0.2
+        _comet_ice_mat.rim_enabled = true
+        _comet_ice_mat.rim = 1.0
+    var head := MeshInstance3D.new()
+    var sm := SphereMesh.new()
+    sm.radius = 0.75
+    sm.height = 1.4
+    sm.radial_segments = 14
+    sm.rings = 7
+    head.mesh = sm
+    head.material_override = _comet_ice_mat
+    var root := Node3D.new()
+    root.add_child(head)
+    root.add_child(_make_trail(Color(0.55, 0.85, 1.0, 0.75), Color(0.20, 0.45, 1.0, 0.0), 160, 1.8, 1.0, false))
+    # เกิดฝั่งหนึ่งของเลน แล้วเฉียงข้ามไปอีกฝั่ง
+    var side := -1.0 if randf() < 0.5 else 1.0
+    root.position = Vector3(side * randf_range(LANE_HALF * 0.4, LANE_HALF), BAR_Y,
+                            camera.position.z - SPAWN_AHEAD)
+    _add_mover(root, "comet", Vector3(-side * randf_range(COMET_DRIFT_MIN, COMET_DRIFT_MAX), 0.0,
+                                      randf_range(COMET_SPEED_MIN, COMET_SPEED_MAX)))
+
+func _add_mover(root: Node3D, kind: String, vel: Vector3) -> void:
+    root.set_meta("type",  "threat")
+    root.set_meta("kind",  kind)
+    root.set_meta("hit",   false)
+    root.set_meta("zone",  "middle")
+    root.set_meta("vel",   vel)
+    root.set_meta("hit_r", MOVER_HIT_R)
+    meteor_root.add_child(root)
+    _active_meteors.append(root)
+
+# ────────────────────────────────────────────────────────────────
+# ฝุ่นดาว (Stardust Cloud) — เมฆม่วงระยิบ บินผ่านแล้วมองไม่ค่อยเห็นชั่วคราว (ไม่เสีย HP)
+# ────────────────────────────────────────────────────────────────
+var _dust_haze: float = 0.0       # 0..1 ความทึบของม่านฝุ่นบนจอ
+var _dust_hold: float = 0.0
+var _haze_rect: ColorRect = null
+var _haze_label: Label = null
+
+func _spawn_dust_cloud(pos: Vector3, width: float) -> void:
+    var cloud := Node3D.new()
+    cloud.position = pos
+    var puffs := CPUParticles3D.new()
+    puffs.amount = 26
+    puffs.lifetime = 4.0
+    puffs.preprocess = 4.0
+    puffs.local_coords = true
+    puffs.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+    puffs.emission_box_extents = Vector3(width * 0.5, 0.8, 1.2)
+    puffs.gravity = Vector3.ZERO
+    puffs.initial_velocity_min = 0.05
+    puffs.initial_velocity_max = 0.25
+    puffs.scale_amount_min = 2.0
+    puffs.scale_amount_max = 3.4
+    var g := Gradient.new()
+    g.set_color(0, Color(0.55, 0.28, 0.90, 0.0))
+    g.add_point(0.3, Color(0.50, 0.24, 0.85, 0.50))
+    g.add_point(0.7, Color(0.68, 0.32, 0.92, 0.45))
+    g.set_color(g.get_point_count() - 1, Color(0.42, 0.20, 0.80, 0.0))
+    puffs.color_ramp = g
+    var quad := QuadMesh.new()
+    var pm := StandardMaterial3D.new()
+    pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    pm.blend_mode = BaseMaterial3D.BLEND_MODE_MIX   # คงสีม่วง (add ซ้อนกันจะกลายเป็นขาว)
+    pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+    pm.vertex_color_use_as_albedo = true
+    pm.albedo_texture = _soft_dot_tex()
+    quad.material = pm
+    puffs.mesh = quad
+    cloud.add_child(puffs)
+    # ประกายดาวเล็ก ๆ ในเมฆ
+    var sparkle := _make_trail(Color(1.0, 0.95, 1.0, 1.0), Color(0.8, 0.6, 1.0, 0.0), 30, 1.5, 0.25)
+    sparkle.local_coords = true
+    sparkle.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+    sparkle.emission_box_extents = Vector3(width * 0.5, 0.8, 1.2)
+    sparkle.preprocess = 1.5
+    cloud.add_child(sparkle)
+    cloud.set_meta("type",   "dust")
+    cloud.set_meta("kind",   "dust")
+    cloud.set_meta("hit",    false)
+    cloud.set_meta("zone",   "middle")
+    cloud.set_meta("half_w", width * 0.5)
+    meteor_root.add_child(cloud)
+    _active_meteors.append(cloud)
+
+func _setup_dust_haze() -> void:
+    var layer := CanvasLayer.new()
+    layer.layer = 7    # เหนือภาพ 3D แต่ใต้รูปห้องนักบิน (layer 8) — บังเฉพาะวิวนอกหน้าต่าง
+    add_child(layer)
+    _haze_rect = ColorRect.new()
+    _haze_rect.color = Color(0.42, 0.24, 0.70, 0.0)
+    _haze_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+    _haze_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(_haze_rect)
+    _haze_label = Label.new()
+    _haze_label.text = "กลุ่มฝุ่นดาว! มองไม่ค่อยเห็นชั่วคราว"
+    _haze_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _haze_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+    _haze_label.offset_left = -500.0
+    _haze_label.offset_right = 500.0
+    _haze_label.offset_top = 150.0
+    _haze_label.add_theme_font_size_override("font_size", 40)
+    _haze_label.add_theme_color_override("font_color", Color(1.0, 0.92, 1.0))
+    _haze_label.add_theme_color_override("font_outline_color", Color(0.25, 0.08, 0.45))
+    _haze_label.add_theme_constant_override("outline_size", 10)
+    _haze_label.modulate.a = 0.0
+    _haze_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    layer.add_child(_haze_label)
+
+func _enter_dust() -> void:
+    _dust_haze = 1.0
+    _dust_hold = DUST_HAZE_HOLD
+    SoundManager.play_sfx("shield")
+
+func _update_dust_haze(delta: float) -> void:
+    if _haze_rect == null:
+        return
+    if _dust_hold > 0.0:
+        _dust_hold -= delta
+    elif _dust_haze > 0.0:
+        _dust_haze = maxf(0.0, _dust_haze - delta / DUST_HAZE_FADE)
+    _haze_rect.color.a = _dust_haze * 0.80
+    _haze_label.modulate.a = clampf(_dust_haze * 1.5, 0.0, 1.0)
+
+# overlay ใช้ซ่อนกรอบเตือนภัยตอนอยู่ในฝุ่น (ฝุ่นบังการมองเห็นจริง ๆ)
+func is_vision_blocked() -> bool:
+    return _dust_haze > 0.3
 
 # item บนทางรอด (ไม่มี threat และไม่มี quiz — quiz ออกตามรอบใน _quiz_due)
 func _spawn_item_at(pos: Vector3) -> void:
@@ -861,9 +1311,7 @@ func _make_meteor(allow_large: bool, allow_small: bool = false) -> Node3D:
     root.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
     var mi := children[pick_idx] as MeshInstance3D
     if mi and mi.mesh:
-        var mat := StandardMaterial3D.new()
-        _apply_zone_variant_to_mat(mat)
-        mi.set_surface_override_material(0, mat)
+        mi.set_surface_override_material(0, _meteor_material(mi))
     for anim_node in root.find_children("*", "AnimationPlayer", true, false):
         (anim_node as AnimationPlayer).stop()
     return root
@@ -1036,7 +1484,14 @@ func _update_meteors(delta: float) -> void:
                               -ITEM_MAX_YAW, ITEM_MAX_YAW)
             m.rotation = Vector3(al.x, al.y + yaw, al.z)
 
-        # Objects are stationary in world space — no rotation applied
+        # อุกกาบาต/ดาวหางเคลื่อนที่เข้าหา, เศษยานหมุนช้า ๆ (อุปสรรคอื่นอยู่นิ่งในโลก)
+        if m.has_meta("vel"):
+            m.position += (m.get_meta("vel") as Vector3) * delta
+        if m.has_meta("spin_children"):
+            for piece in m.get_children():
+                var sp: Vector3 = (piece as Node3D).get_meta("spin", Vector3.ZERO)
+                (piece as Node3D).rotation += sp * delta
+
         if m.position.z > cam_z + KILL_BEHIND:
             if m.get_meta("type") == "threat" and not m.get_meta("hit"):
                 GameManager.add_score(5)
@@ -1058,8 +1513,22 @@ func _update_meteors(delta: float) -> void:
                     if absf(m.position.x - cam_x) < reach:
                         m.set_meta("hit", true)
                         _on_hit(m)
-                        m.queue_free()
-                        to_remove.append(m)
+                        if m.get_meta("type") != "dust":   # เมฆฝุ่นไม่หายไป บินทะลุผ่าน
+                            m.queue_free()
+                            to_remove.append(m)
+            continue
+
+        # ── อุกกาบาต/ดาวหางพุ่งเข้าหา: เช็กว่า "ผ่านระนาบยาน" ในเฟรมนี้ (กันทะลุเพราะเร็ว) ──
+        if m.has_meta("hit_r"):
+            var rel: float = m.position.z - cam_z
+            var prev_rel: float = m.get_meta("prev_rel", rel)
+            m.set_meta("prev_rel", rel)
+            if not m.get_meta("hit") and prev_rel <= 0.5 and rel >= -0.5:
+                if absf(m.position.x - cam_x) < float(m.get_meta("hit_r")) + SHIP_HALF_W * 0.5:
+                    m.set_meta("hit", true)
+                    _on_hit(m)
+                    m.queue_free()
+                    to_remove.append(m)
             continue
 
         if not m.get_meta("hit") and m_zone == "middle":
@@ -1085,19 +1554,22 @@ func _update_meteors(delta: float) -> void:
 
 func _on_hit(meteor: Node3D) -> void:
     var t: String = meteor.get_meta("type")
-    SoundManager.play_sfx("btn_click")
+    if t != "dust":
+        SoundManager.play_sfx("btn_click")
     match t:
         "threat":
             if _shield_active:
                 _use_shield()
             else:
-                GameManager.take_damage(20.0)
+                GameManager.take_damage(OBSTACLE_DAMAGE.get(meteor.get_meta("kind", "meteor"), 20.0))
                 SoundManager.play_sfx("hit")
                 _shake_camera()
         "quiz":
             if not quiz_active and QuizManager.has_question_left():
                 quiz_active = true   # gameplay.resume_from_quiz() คืนเป็น false หลังปิดคำถาม
                 quiz_triggered.emit()
+        "dust":
+            _enter_dust()
         "shield":
             _activate_shield()
         "energy":
@@ -1186,11 +1658,14 @@ func _action_has_key(action: String, keycode: int) -> bool:
 # ────────────────────────────────────────────────────────────────
 
 func _setup_nebula_sky() -> void:
-    # Look for an existing WorldEnvironment in the parent tree
+    # หา WorldEnvironment ที่มีอยู่แล้ว — ใน gameplay.tscn อยู่ใต้ World3D (โหนดนี้) ไม่ใช่ใต้ parent
+    # (เดิมหาแค่ใน parent → สร้างตัวที่สองซ้อน และ Godot ใช้ตัวในฉากที่เป็นท้องฟ้า procedural
+    #  ทำให้รูปเนบิวลาไม่เคยแสดง เห็นเป็นพื้นดำ/เส้นขอบฟ้า)
     var existing_we: WorldEnvironment = null
-    var parent := get_parent()
-    if parent:
-        for child in parent.get_children():
+    for holder in [self, get_parent()]:
+        if holder == null or existing_we:
+            continue
+        for child in (holder as Node).get_children():
             if child is WorldEnvironment:
                 existing_we = child as WorldEnvironment
                 break
@@ -1300,9 +1775,7 @@ func _spawn_one_at(spawn_pos: Vector3, _obs_type: String) -> void:
 
     var mi := children[pick_idx] as MeshInstance3D
     if mi and mi.mesh:
-        var mat := StandardMaterial3D.new()
-        _apply_zone_variant_to_mat(mat)
-        mi.set_surface_override_material(0, mat)
+        mi.set_surface_override_material(0, _meteor_material(mi))
 
     meteor_root.add_child(root)
     _active_meteors.append(root)
@@ -1377,6 +1850,43 @@ func _get_zone_idx() -> int:
 
 func _get_current_variant() -> String:
     return ZONE_DATA[_zone_idx].get("variant", "standard") as String
+
+# วัสดุอุกกาบาต: คง texture เดิมจาก GLB (albedo/normal/roughness) แล้วย้อมสีตามโซน + แสงขอบ
+# (เดิมสร้าง StandardMaterial3D เปล่าทับ → texture หาย เหลือก้อนสีเทาเรียบ)
+# cache ตาม (วัสดุต้นฉบับ, โซน) — ก้อนแบบเดียวกันใช้วัสดุร่วมกัน ไม่ต้อง compile/อัปโหลดซ้ำ
+var _meteor_mat_cache: Dictionary = {}
+
+func _meteor_material(mi: MeshInstance3D) -> Material:
+    var src := mi.mesh.surface_get_material(0) as BaseMaterial3D
+    var variant := _get_current_variant()
+    var key := "%d:%s" % [src.get_instance_id() if src else 0, variant]
+    if _meteor_mat_cache.has(key):
+        return _meteor_mat_cache[key]
+    var mat: Material
+    if src and src.albedo_texture:
+        var tinted := src.duplicate() as BaseMaterial3D
+        _apply_zone_tint_to_textured(tinted, variant)
+        mat = tinted
+    else:
+        var plain := StandardMaterial3D.new()
+        _apply_zone_variant_to_mat(plain)
+        mat = plain
+    _meteor_mat_cache[key] = mat
+    return mat
+
+func _apply_zone_tint_to_textured(mat: BaseMaterial3D, variant: String) -> void:
+    var vd: Dictionary = VARIANT_MAT.get(variant, VARIANT_MAT["standard"])
+    # texture เดิมเป็นหินสีเทา-น้ำตาล → คูณสีโซนแบบอ่อน ๆ ให้ยังเห็นรายละเอียดผิวหิน
+    mat.albedo_color = Color.WHITE.lerp(vd["col"] as Color, 0.0 if variant == "standard" else 0.55)
+    mat.metallic = vd["metal"] as float
+    if vd["emit"] as bool:
+        mat.emission_enabled           = true
+        mat.emission                   = vd["ec"] as Color
+        mat.emission_energy_multiplier = (vd["ee"] as float) * 0.35
+    # แสงขอบ — แยกก้อนหินออกจากพื้นหลังอวกาศมืด
+    mat.rim_enabled = true
+    mat.rim = 0.6
+    mat.rim_tint = 0.4
 
 func _apply_zone_variant_to_mat(mat: StandardMaterial3D) -> void:
     var vd: Dictionary = VARIANT_MAT.get(_get_current_variant(), VARIANT_MAT["standard"])

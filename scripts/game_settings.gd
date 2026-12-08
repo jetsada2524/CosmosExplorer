@@ -33,6 +33,14 @@ var key_steer_left:  int   = KEY_LEFT      # Arrow Left
 var key_steer_right: int   = KEY_RIGHT     # Arrow Right
 var key_boost:       int   = KEY_SPACE     # Space Bar
 
+# 6.6 ค่าหน้างาน (นิทรรศการ)
+var idle_timeout: float = 90.0   # ไม่มีการแตะกี่วินาที → กลับหน้าแรก (IdleWatcher)
+var bgm_volume:   float = 0.8    # 0.0–1.0
+var sfx_volume:   float = 1.0    # 0.0–1.0
+var difficulty:   int   = 1      # 0 = ง่าย, 1 = ปกติ, 2 = ยาก (บวก/ลบจากความยากของดาว)
+
+const DIFFICULTY_NAMES: Array[String] = ["ง่าย", "ปกติ", "ยาก"]
+
 const DEFAULTS: Dictionary = {
     "powerup_drop_interval": 15.0,
     "overflow_coin_bonus":   150,
@@ -43,11 +51,16 @@ const DEFAULTS: Dictionary = {
     "key_steer_left":        KEY_LEFT,
     "key_steer_right":       KEY_RIGHT,
     "key_boost":             KEY_SPACE,
+    "idle_timeout":          90.0,
+    "bgm_volume":            0.8,
+    "sfx_volume":            1.0,
+    "difficulty":            1,
 }
 
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS   # run even when game is paused
     load_data()
+    _apply_volumes()
     _autoshot_enabled = _autoshot_on()
     # เซ็ตค่าเปลี่ยนทุกครั้ง (จากเมนูตั้งค่า admin) ให้บันทึกลงไฟล์ทันที
     settings_changed.connect(_save_to_file)
@@ -97,6 +110,33 @@ func set_energy_idle_regen(v: float) -> void:
     energy_idle_regen = maxf(0.0, v)
     settings_changed.emit()
 
+# ── 6.6 ค่าหน้างาน ──────────────────────────────────────────────
+func set_idle_timeout(v: float) -> void:
+    idle_timeout = clampf(v, 30.0, 600.0)
+    settings_changed.emit()
+
+func set_bgm_volume(v: float) -> void:
+    bgm_volume = clampf(v, 0.0, 1.0)
+    _apply_volumes()
+    settings_changed.emit()
+
+func set_sfx_volume(v: float) -> void:
+    sfx_volume = clampf(v, 0.0, 1.0)
+    _apply_volumes()
+    settings_changed.emit()
+
+func set_difficulty(v: int) -> void:
+    difficulty = clampi(v, 0, 2)
+    settings_changed.emit()
+
+# ส่วนที่บวกเพิ่มให้ความยากของดาว (สเกล 0..1 ของ cockpit_3d._diff_frac)
+func difficulty_offset() -> float:
+    return (difficulty - 1) * 0.25
+
+func _apply_volumes() -> void:
+    SoundManager.set_bgm_volume(bgm_volume)
+    SoundManager.set_sfx_volume(sfx_volume)
+
 func reset_to_defaults() -> void:
     planet_time_overrides.clear()
     powerup_drop_interval = DEFAULTS["powerup_drop_interval"]
@@ -108,6 +148,11 @@ func reset_to_defaults() -> void:
     key_steer_left         = DEFAULTS["key_steer_left"]
     key_steer_right        = DEFAULTS["key_steer_right"]
     key_boost              = DEFAULTS["key_boost"]
+    idle_timeout           = DEFAULTS["idle_timeout"]
+    bgm_volume             = DEFAULTS["bgm_volume"]
+    sfx_volume             = DEFAULTS["sfx_volume"]
+    difficulty             = DEFAULTS["difficulty"]
+    _apply_volumes()
     settings_changed.emit()   # -> เขียนทับไฟล์ user://game_settings.json ด้วยค่าเริ่มต้น
 
 # ── บันทึก/โหลดไฟล์ user://game_settings.json ──────────────────
@@ -123,6 +168,10 @@ func _to_save_dict() -> Dictionary:
         "key_steer_left":        key_steer_left,
         "key_steer_right":       key_steer_right,
         "key_boost":             key_boost,
+        "idle_timeout":          idle_timeout,
+        "bgm_volume":            bgm_volume,
+        "sfx_volume":            sfx_volume,
+        "difficulty":            difficulty,
     }
 
 func _save_to_file() -> void:
@@ -207,3 +256,7 @@ func load_data() -> void:
     key_steer_left         = int(d.get("key_steer_left",  key_steer_left))
     key_steer_right        = int(d.get("key_steer_right", key_steer_right))
     key_boost              = int(d.get("key_boost",       key_boost))
+    idle_timeout           = clampf(float(d.get("idle_timeout", idle_timeout)), 30.0, 600.0)
+    bgm_volume             = clampf(float(d.get("bgm_volume", bgm_volume)), 0.0, 1.0)
+    sfx_volume             = clampf(float(d.get("sfx_volume", sfx_volume)), 0.0, 1.0)
+    difficulty             = clampi(int(d.get("difficulty", difficulty)), 0, 2)

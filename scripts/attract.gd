@@ -236,7 +236,7 @@ func _style_title_texts() -> void:
         mat.set_shader_parameter("y1", asc)                        # เส้นฐาน
     title_label.material = mat
 
-    # ── นักบินอวกาศตัวน้อย ────────────────────────────────────
+    # ── เกมขับยานอวกาศหลบอุกกาบาต ────────────────────────────────────
     sub_label.anchor_top    = 0.705
     sub_label.anchor_bottom = 0.705
     sub_label.offset_left   = -500.0

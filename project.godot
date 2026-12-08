@@ -16,6 +16,10 @@ run/main_scene="res://scenes/attract.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 boot_splash/bg_color=Color(0.03, 0.04, 0.11, 1)
 
+[audio]
+
+driver/output_latency.web=100
+
 [autoload]
 
 UITheme="*res://scripts/ui_theme.gd"
@@ -26,6 +30,8 @@ QuizManager="*res://scripts/quiz_manager.gd"
 LeaderboardManager="*res://scripts/leaderboard_manager.gd"
 SoundManager="*res://scripts/sound_manager.gd"
 GameSettings="*res://scripts/game_settings.gd"
+IdleWatcher="*res://scripts/idle_watcher.gd"
+SoakTest="*res://scripts/soak_test.gd"
 
 [display]
 

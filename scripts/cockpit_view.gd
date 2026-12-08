@@ -146,7 +146,7 @@ func _update_ship(delta: float) -> void:
     if TouchInput.is_steering_left:  dir = -1.0
     if TouchInput.is_steering_right: dir =  1.0
 
-    var is_boost := TouchInput.is_boosting and GameManager.current_energy > 0.0
+    var is_boost := TouchInput.is_boosting and GameManager.can_boost()
     var boost    := GameSettings.boost_speed_mult if is_boost else 1.0
 
     ship_offset_x = clampf(
@@ -296,7 +296,7 @@ func _spawn_at_world_z(world_z: float) -> void:
 
 # ── Journey progress ──────────────────────────────────────────────
 func _update_journey(delta: float) -> void:
-    var is_boost := TouchInput.is_boosting and GameManager.current_energy > 0.0
+    var is_boost := TouchInput.is_boosting and GameManager.can_boost()
     var speed    := FORWARD_SPEED * (GameSettings.boost_speed_mult if is_boost else 1.0)
     var total: float = GameManager.selected_planet.get("time_limit", 300.0) * FORWARD_SPEED
 

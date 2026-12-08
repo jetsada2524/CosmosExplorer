@@ -41,6 +41,24 @@ var is_game_running:   bool  = false
 const MAX_HP:     float = 100.0
 const MAX_ENERGY: float = 100.0
 
+const GAME_TITLE: String = "เกมขับยานอวกาศหลบอุกกาบาต"
+
+func _ready() -> void:
+    # ชื่อหน้าต่าง/แท็บ — ไม่เปลี่ยน config/name เพราะ user:// (leaderboard, settings) อิงชื่อนั้น
+    if OS.has_feature("web"):
+        JavaScriptBridge.eval("document.title = '%s'" % GAME_TITLE)
+    else:
+        DisplayServer.window_set_title(GAME_TITLE)
+    # Kiosk: โปรแกรมที่ export แล้วไม่ปิดเมื่อกด Alt+F4 / ปุ่มปิดหน้าต่าง
+    # เจ้าหน้าที่ปิดได้จากปุ่ม "ปิดโปรแกรม" ในหน้า Admin (quit_by_staff) เท่านั้น
+    if OS.has_feature("pc") and not OS.has_feature("editor"):
+        get_tree().set_auto_accept_quit(false)
+
+# exit code 0 = เจ้าหน้าที่ปิดเอง → สคริปต์ kiosk/start_game.bat จะไม่เปิดเกมใหม่
+# (ถ้าเกมหลุด/ค้างจนถูกปิด exit code จะไม่ใช่ 0 → สคริปต์เปิดเกมใหม่อัตโนมัติ)
+func quit_by_staff() -> void:
+    get_tree().quit(0)
+
 func go_to_scene(key: String) -> void:
     if not SCENES.has(key):
         push_error("GameManager: scene key '%s' ไม่มีใน SCENES" % key)
@@ -60,6 +78,7 @@ func start_mission(planet: Dictionary) -> void:
     QuizManager.start_stage(str(selected_planet.get("id", "")))
     current_hp       = MAX_HP
     current_energy   = MAX_ENERGY
+    boost_locked     = false
     current_score    = 0
     journey_progress = 0.0
     time_remaining   = time_limit
@@ -76,14 +95,24 @@ func heal(amount: float) -> void:
     current_hp = minf(MAX_HP, current_hp + amount)
     hp_changed.emit(current_hp)
 
+# T-12 แบบ B: Energy ใช้กับ Boost อย่างเดียว — หมดแล้วไม่จบเกม แค่บูสต์ไม่ได้
+# จนชาร์จกลับถึง BOOST_UNLOCK_ENERGY (กันปุ่มติด ๆ ดับ ๆ ตอนพลังงานเหลือนิดเดียว)
+const BOOST_UNLOCK_ENERGY: float = 20.0
+var boost_locked: bool = false
+
+func can_boost() -> bool:
+    return not boost_locked and current_energy > 0.0
+
 func use_energy(amount: float) -> void:
     current_energy = maxf(0.0, current_energy - amount)
-    energy_changed.emit(current_energy)
     if current_energy <= 0.0:
-        _trigger_game_over()
+        boost_locked = true
+    energy_changed.emit(current_energy)
 
 func restore_energy(amount: float) -> void:
     current_energy = minf(MAX_ENERGY, current_energy + amount)
+    if current_energy >= BOOST_UNLOCK_ENERGY:
+        boost_locked = false
     energy_changed.emit(current_energy)
 
 func add_score(pts: int) -> void:

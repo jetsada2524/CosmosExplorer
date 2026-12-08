@@ -19,32 +19,32 @@ const CARD_DATA: Array[Dictionary] = [
     {
         "icon": "◀ 🚀 ▶",
         "title": "บังคับยาน",
-        "desc": "ยานบินไปข้างหน้าเองอัตโนมัติ\nกด ◀ = เลี้ยวซ้าย   กด ▶ = เลี้ยวขวา\nเลี้ยวหลบอุกกาบาตได้ถึงขอบซ้าย-ขวาสุด\nดาวยิ่งยาก ยานยิ่งบินเร็ว!"
+        "desc": "ยานบินไปข้างหน้าเอง\nกด ◀ เลี้ยวซ้าย  กด ▶ เลี้ยวขวา"
     },
     {
         "icon": "☄️",
-        "title": "แถวอุกกาบาต",
-        "desc": "อุกกาบาตลอยนิ่งเรียงเป็นแถวข้างหน้า\nทุกแถวมีช่องว่างให้ลอดผ่านได้เสมอ\nชนอุกกาบาต = HP ลด 20 (HP หมด = ล้มเหลว)\nหลบพ้นแต่ละก้อน ได้ +5 คะแนน"
+        "title": "อุปสรรคในอวกาศ",
+        "desc": "ดาวเคราะห์น้อย · เศษยาน\nอุกกาบาต · ดาวหาง = ชนแล้ว HP ลด\nฝุ่นดาว = ไม่เจ็บ แต่บังการมองเห็น"
     },
     {
-        "icon": "🔴 🟢 🟡",
-        "title": "วงเตือนภัย",
-        "desc": "🔴 วงแดง = อุกกาบาตอยู่ในทางของยาน รีบหลบ!\n🟢 วงเขียว = หลบพ้นแล้ว ปลอดภัย\n🟡 วงทอง = ไอเทม บินเข้าไปเก็บได้เลย"
+        "icon": "🔴 🟡",
+        "title": "สัญญาณเตือนภัย",
+        "desc": "🔴 กรอบแดง = ขวางทาง รีบหลบ!\n🟡 วงทอง = ไอเทม เก็บได้เลย"
     },
     {
         "icon": "🔥",
         "title": "ปุ่ม BOOST",
-        "desc": "กดค้างปุ่ม BOOST = ยานพุ่งเร็วขึ้น\nใช้พลังงาน ⚡ ระหว่างกด\nปล่อยปุ่มแล้ว ⚡ จะค่อย ๆ ชาร์จกลับเอง"
+        "desc": "กดค้าง = พุ่งเร็วขึ้น ใช้พลังบูสต์ ⚡\nหมดก็ไม่แพ้ แค่รอชาร์จสักครู่"
     },
     {
         "icon": "🛡 ❓ ⚡ ⭐",
         "title": "ไอเทมในเกม",
-        "desc": "🛡 โล่ = กันการชนได้ 1 ครั้ง\n❓ Quiz = ตอบถูกได้ HP +20\n⚡ พลังงาน = เติม energy +25\n⭐ ดาว = ได้ +50 คะแนน\nถ้า HP / พลังงานเต็มอยู่แล้ว จะได้ 🪙 แทน!"
+        "desc": "🛡 กันชน 1 ครั้ง  ❓ ตอบถูก HP +20\n⚡ พลังบูสต์ +25  ⭐ +50 คะแนน"
     },
     {
         "icon": "🏁 🏆",
         "title": "ภารกิจ",
-        "desc": "แถบบนจอ = ระยะทางถึงดาวปลายทาง\nผ่าน checkpoint ✓ ทีละจุด\nบินจนถึงปลายทางโดย HP ไม่หมด\n= ภารกิจสำเร็จ! ลงจอดบนดาวได้เลย 🏆"
+        "desc": "บินถึงดาวปลายทาง\nโดย HP ไม่หมด = สำเร็จ! 🏆"
     },
 ]
 
@@ -131,7 +131,7 @@ func _build_grid() -> void:
 
         var icon := Label.new()
         icon.text = data["icon"]
-        icon.add_theme_font_size_override("font_size", 32)
+        icon.add_theme_font_size_override("font_size", 40)
         icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
         var title := Label.new()
@@ -142,7 +142,7 @@ func _build_grid() -> void:
 
         var desc := Label.new()
         desc.text = data["desc"]
-        desc.add_theme_font_size_override("font_size", 23)
+        desc.add_theme_font_size_override("font_size", 30)
         desc.add_theme_color_override("font_color", UITheme.C_TEXT_LIGHT)
         desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
         desc.autowrap_mode = TextServer.AUTOWRAP_WORD

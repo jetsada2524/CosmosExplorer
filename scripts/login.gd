@@ -56,6 +56,8 @@ func _ready() -> void:
 
     # Virtual Screen Keyboard (สำหรับ touch screen)
     _setup_virtual_keyboard()
+    # เปิดคีย์บอร์ดบนจอทันที — ตู้ kiosk ไม่มีคีย์บอร์ดจริง ไม่ต้องหาช่องกรอกชื่อเอง
+    name_input.grab_focus.call_deferred()
 
 func _apply_styles() -> void:
     # หน้าต่างเลือกตัวละคร — กรอบ assets/ui/pause_frame.png (ขอบนีออนฟ้า) 1000×625
@@ -173,6 +175,11 @@ func _try_start() -> void:
         error_label.show()
         return
 
+    if not NameFilter.is_allowed(name_text):
+        error_label.text = "ชื่อนี้ใช้ไม่ได้ ลองตั้งชื่อใหม่นะ"
+        error_label.show()
+        return
+
     # ชื่อ "superadmin" → ต้องยืนยันรหัสผ่านก่อนเข้าโหมดผู้ดูแลระบบ
     if name_text.to_lower() == ADMIN_USERNAME:
         error_label.hide()
@@ -214,8 +221,8 @@ func _on_admin_password_submitted(_text: String) -> void:
 
 func _on_admin_confirm() -> void:
     if admin_password_input.text == ADMIN_PASSWORD:
-        if "Super Admin" != GameManager.last_player_name:
-            GameManager.first_play = true
+        # admin ไปหน้าวิธีเล่นทุกครั้ง — ปุ่ม "⚙️ ตั้งค่า" (หน้า Admin) อยู่ที่หน้านั้นเท่านั้น
+        GameManager.first_play = true
         GameManager.player_name      = "Super Admin"
         GameManager.player_avatar    = selected_avatar
         GameManager.is_admin         = true

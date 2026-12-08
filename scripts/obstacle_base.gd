@@ -27,7 +27,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var mult: float = 1.0
-	if TouchInput.is_boosting and GameManager.current_energy > 0.0:
+	if TouchInput.is_boosting and GameManager.can_boost():
 		mult = GameSettings.boost_fall_mult
 	linear_velocity = Vector2(_x_drift, speed_base * speed_multiplier * mult)
 

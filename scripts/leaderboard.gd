@@ -14,7 +14,7 @@ const SHIP_ICONS: Array[String] = [
     "res://assets/ui/ship_two_wing_icon.png",
     "res://assets/ui/ship_three_comet_icon.png",
 ]
-const SHIP_FACES_LEFT: Array[bool] = [true, false, true]   # กลับด้านให้หัวยานหันขวาเหมือนกันทุกลำ
+const SHIP_FACES_LEFT: Array[bool] = [true, false, false]   # กลับด้านให้หัวยานหันขวาเหมือนกันทุกลำ
 
 @onready var frame:           TextureRect    = $Frame
 @onready var rank_list:       VBoxContainer  = $Frame/ScrollContainer/RankList
@@ -266,7 +266,7 @@ func _add_row(rank: int, entry: Dictionary) -> void:
     planet_lbl.text = entry.get("planet","?")
     planet_lbl.custom_minimum_size = Vector2(170, 0)
     planet_lbl.vertical_alignment  = VERTICAL_ALIGNMENT_CENTER
-    planet_lbl.add_theme_font_size_override("font_size", 26)
+    planet_lbl.add_theme_font_size_override("font_size", 30)
     planet_lbl.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
     _outline(planet_lbl, Color(0, 0, 0, 0.45), 5)
 
@@ -294,6 +294,15 @@ func _add_row(rank: int, entry: Dictionary) -> void:
     row.add_child(planet_lbl)
     row.add_child(sc_lbl)
     row.add_child(stars_box)
+    if GameManager.is_admin:
+        # Admin: ลบรายชื่อไม่เหมาะสมทีละรายการ
+        var del_btn := Button.new()
+        del_btn.text = "✕"
+        del_btn.custom_minimum_size = Vector2(64, 56)
+        del_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        _pill(del_btn, UITheme.C_ACCENT_CORAL, 28)
+        del_btn.pressed.connect(_confirm_remove.bind(entry))
+        row.add_child(del_btn)
     panel.add_child(row)
     rank_list.add_child(panel)
 
@@ -346,6 +355,21 @@ func _confirm_clear() -> void:
     dialog.confirmed.connect(func():
         LeaderboardManager.clear_all()
         _populate_list())
+    add_child(dialog)
+    dialog.popup_centered()
+
+func _confirm_remove(entry: Dictionary) -> void:
+    SoundManager.play_sfx("btn_click")
+    var dialog := ConfirmationDialog.new()
+    dialog.title       = "ยืนยันลบรายชื่อ"
+    dialog.dialog_text = "ลบ \"%s\" (%s คะแนน) ออกจากตาราง?" % [
+        entry.get("name", "?"), _fmt_score(int(entry.get("score", 0)))]
+    dialog.ok_button_text     = "ลบ"
+    dialog.cancel_button_text = "ยกเลิก"
+    dialog.confirmed.connect(func():
+        LeaderboardManager.remove_entry(entry)
+        _populate_list()
+        _show_player_rank())
     add_child(dialog)
     dialog.popup_centered()
 

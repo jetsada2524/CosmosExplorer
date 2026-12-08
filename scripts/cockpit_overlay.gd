@@ -20,6 +20,8 @@ var _layout: Dictionary = {}
 
 # ── Boost button texture ──────────────────────────────────────
 var _boost_tex: Texture2D = null
+var _steer_left_tex:  Texture2D = null
+var _steer_right_tex: Texture2D = null
 
 # ── Shield status textures ────────────────────────────────────
 var _shield_active_tex:   Texture2D = null
@@ -57,11 +59,16 @@ const PIL_BOT_W  := 0.072   # width at dashboard
 # ─────────────────────────────────────────────────────────────
 func _ready() -> void:
     mouse_filter = MOUSE_FILTER_IGNORE
-    z_index = -1   # วาดอยู่หลัง console 3D ของยาน
+    # วาดเหนือภาพห้องนักบิน — ภาพชุดใหม่ (12/2026) จอ HP/BOOST/โล่และปุ่มเป็นสีทึบ
+    # ถ้าวาดข้างใต้ (z_index -1 แบบเดิม) เกจ/ปุ่ม/โล่จะถูกบังหมด
+    z_index = 0
     _layout = ShipLayout.get_layout(GameManager.player_avatar)
-    _boost_tex = load("res://assets/ui/btn_boost.png")
-    _shield_active_tex   = load("res://assets/ui/btn_shield_status_active.png")
-    _shield_inactive_tex = load("res://assets/ui/btn_shield_status_non_active.png")
+    # ปุ่ม "สถานะปกติ" (ขอบขาว) วางทับปุ่มเรืองแสงในภาพห้องนักบิน — กดแล้วซ่อน ให้เห็นปุ่มเรืองแสงข้างใต้
+    _boost_tex       = load("res://assets/ui/btn_boost_idle.png")
+    _steer_left_tex  = load("res://assets/ui/btn_turn_left_idle.png")
+    _steer_right_tex = load("res://assets/ui/btn_turn_right_idle.png")
+    _shield_active_tex   = load("res://assets/ui/shield_active_icon.png")
+    _shield_inactive_tex = load("res://assets/ui/shield_inactive_icon.png")
     GameManager.hp_changed.connect(_on_hp_changed)
     GameManager.energy_changed.connect(_on_energy_changed)
     _build_dashboard_labels()
@@ -123,14 +130,14 @@ func _draw() -> void:
         var eng_c := Vector2(W * float(_layout.eng_center.x), H * float(_layout.eng_center.y))
         var gr: float = float(_layout.gauge_r) * W
         _draw_gauge(hp_c,  gr, "HP",  _hp_fill,     _hp_color())
-        _draw_gauge(eng_c, gr, "ENG", _energy_fill, C_ENG)
+        _draw_gauge(eng_c, gr, "BOOST", _energy_fill, _eng_color())
     else:
         if not is_fps:
             _draw_tps_center(W, H)
         var gy := H * GAUGE_Y_FR
         var gr := W * GAUGE_R_FR
         _draw_gauge(Vector2(W * GAUGE_X_L, gy), gr, "HP",  _hp_fill,     _hp_color())
-        _draw_gauge(Vector2(W * GAUGE_X_R, gy), gr, "ENG", _energy_fill, C_ENG)
+        _draw_gauge(Vector2(W * GAUGE_X_R, gy), gr, "BOOST", _energy_fill, _eng_color())
 
     # ── BOOST + STATUS panels (drawn from layout) ─────────────
     if not _layout.is_empty():
@@ -360,7 +367,7 @@ func _draw_spd_circle(c: Vector2, r: float, fill: float, col: Color, spd_val: in
         Color(col.r, col.g, col.b, 0.65))
     # "SPD" tiny label at top arc
     draw_string(font, c + Vector2(-hw, -r * 0.62), "SPD",
-        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.20),
+        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.24),
         Color(col.r, col.g, col.b, 0.50))
 
 # ═══════════════════════════════════════════════════════════════
@@ -382,7 +389,7 @@ func _draw_shield_circle(c: Vector2, r: float, col: Color) -> void:
         HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.26), status_col)
     # "SLD" tiny label at top
     draw_string(font, c + Vector2(-hw, -r * 0.62), "SLD",
-        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.20),
+        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.24),
         Color(col.r, col.g, col.b, 0.50))
     # Pulse glow ring when shield active
     if _shield_on:
@@ -419,9 +426,9 @@ func _draw_gauge(c: Vector2, r: float, label: String, fill: float, col: Color) -
     var pct_str := "%d%%" % int(fill * 100.0)
     var hw      := r * 0.55
     draw_string(font, c + Vector2(-hw,  r * 0.12), pct_str,
-        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.32), col)
+        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.34), col)
     draw_string(font, c + Vector2(-hw, -r * 0.14), label,
-        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.20),
+        HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, int(r * 0.24),
         Color(col.r, col.g, col.b, 0.72))
 
     var bw := r * 0.72
@@ -435,6 +442,10 @@ func _draw_gauge(c: Vector2, r: float, label: String, fill: float, col: Color) -
         var flash := (0.5 + 0.5 * sin(t)) * 0.24
         draw_circle(c, r * 1.10, Color(col.r, col.g, col.b, flash))
 
+# เกจ BOOST: พลังหมดรอชาร์จ → สีเทาอมส้ม (กดบูสต์ไม่ได้ชั่วคราว)
+func _eng_color() -> Color:
+    return Color(0.95, 0.60, 0.25, 1.0) if GameManager.boost_locked else C_ENG
+
 func _hp_color() -> Color:
     if _hp_fill <= 0.25: return C_HP_LOW
     elif _hp_fill <= 0.50: return C_HP_MID
@@ -446,12 +457,24 @@ func _hp_color() -> Color:
 # รัศมีวงแจ้งเตือน (px) — คงที่ทุกระยะ
 const RADAR_RING_R := 28.0
 
+# มุมกรอบ 4 มุม (สี่เหลี่ยมรอบเป้า เว้นกลางด้านไว้) — เห็นเป้าชัด ไม่บังโมเดล
+func _draw_lock_brackets(c: Vector2, r: float, col: Color) -> void:
+    var arm := r * 0.45
+    for sx in [-1.0, 1.0]:
+        for sy in [-1.0, 1.0]:
+            var corner := c + Vector2(sx * r, sy * r)
+            draw_line(corner, corner - Vector2(sx * arm, 0.0), col, 2.5, true)
+            draw_line(corner, corner - Vector2(0.0, sy * arm), col, 2.5, true)
+
 # ═══════════════════════════════════════════════════════════════
 func _draw_radar_rings(W: float, H: float) -> void:
     if not _cockpit_3d or not is_instance_valid(_cockpit_3d):
         return
     var cam: Camera3D = _cockpit_3d.camera
     if not cam or not cam.is_inside_tree():
+        return
+    # อยู่ในกลุ่มฝุ่นดาว → มองไม่เห็นจริง ๆ ไม่แสดงกรอบเตือน/ป้ายไอเทม
+    if _cockpit_3d.is_vision_blocked():
         return
 
     var font := ThemeDB.fallback_font
@@ -477,6 +500,8 @@ func _draw_radar_rings(W: float, H: float) -> void:
 
         var mtype: String  = m.get_meta("type", "threat")
         var mzone: String  = m.get_meta("zone", "middle")
+        if mtype == "dust":
+            continue   # ฝุ่นดาวไม่อันตราย ไม่ต้องมีกรอบเตือน
         var sc_f: float    = m.scale.x
         var dx: float      = wpos.x - cam_pos.x
 
@@ -493,20 +518,19 @@ func _draw_radar_rings(W: float, H: float) -> void:
             # ยานเลื่อนแค่แกน X → เช็กว่าความกว้างของอุกกาบาต/แท่ง ครอบตำแหน่งยานไหม
             var half_w: float = float(m.get_meta("half_w", 0.0))
             var reach: float
-            if half_w > 0.0:
+            if m.has_meta("hit_r"):
+                reach = float(m.get_meta("hit_r")) + _cockpit_3d.SHIP_HALF_W * 0.5   # อุกกาบาต/ดาวหางพุ่ง
+            elif half_w > 0.0:
                 reach = half_w + _cockpit_3d.SHIP_HALF_W          # bar
             else:
                 reach = _cockpit_3d.HIT_RADIUS_BASE * sc_f        # อุกกาบาตเดี่ยว
             var ahead: bool     = wpos.z < cam_pos.z               # ยังไม่ผ่านยาน
             var in_danger: bool = ahead and absf(dx) < reach
-            var col: Color = Color(0.95, 0.15, 0.10, 0.90) if in_danger else Color(0.10, 0.92, 0.38, 0.65)
-
-            draw_arc(sp, ring_r, 0.0, TAU, 40, col, 2.2, true)
-            # Danger: outer ring กะพริบ (ขนาดคงที่ เปลี่ยนแค่ความสว่าง)
+            # เดิมวาดวงกลมแดง/เขียวทับทุกก้อน → ลูกค้าแจ้งว่าบังโมเดลและดูเหมือนเส้น debug
+            # ตอนนี้: แสดงเฉพาะก้อนที่อยู่ในวิถีชน เป็นมุมกรอบล็อกเป้าแบบ Sci-Fi (ไม่ทับตัวอุกกาบาต)
             if in_danger:
-                var fl := 0.35 + 0.35 * sin(tt * 2.5)
-                draw_arc(sp, ring_r * 1.40, 0.0, TAU, 40,
-                    Color(col.r, col.g, col.b, fl), 1.2, true)
+                var fl := 0.55 + 0.35 * sin(tt * 2.5)
+                _draw_lock_brackets(sp, ring_r * 1.25, Color(1.0, 0.25, 0.15, fl))
         else:
             # Powerup: วงแหวนสีทองกะพริบ + label (แยกจากอุกกาบาต)
             var fl    := 0.55 + 0.45 * sin(tt * 1.8)
@@ -516,45 +540,41 @@ func _draw_radar_rings(W: float, H: float) -> void:
                 Color(1.00, 0.82, 0.20, fl * 0.45), 1.6)
             # Item label
             var lbl := _item_label(mtype)
-            var hw  := 55.0
-            draw_string(font, sp + Vector2(-hw, ring_r + 5.0), lbl,
-                HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, 11, pcol)
+            var hw  := 80.0
+            draw_string(font, sp + Vector2(-hw, ring_r + 22.0), lbl,
+                HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, 20, pcol)
 
 # ═══════════════════════════════════════════════════════════════
-#  BOOST PANEL  —  ใช้ texture btn_boost.png + ข้อความ BOOST
+#  BOOST PANEL  —  ปุ่มปกติ btn_*_idle.png ทับปุ่มเรืองแสงในภาพห้องนักบิน
 #  Position from ship_layout "boost" Rect2
 # ═══════════════════════════════════════════════════════════════
 func _draw_boost_panel(W: float, H: float, layout: Dictionary) -> void:
+    # ปุ่มเลี้ยวซ้าย/ขวา + BOOST: ไม่กด = วางภาพปุ่มปกติทับ, กดค้าง = ไม่วาด (เห็นปุ่มเรืองแสงในภาพห้องนักบิน)
+    _draw_idle_button(_steer_left_tex,  layout.steer_l, W, H, TouchInput.is_steering_left)
+    _draw_idle_button(_steer_right_tex, layout.steer_r, W, H, TouchInput.is_steering_right)
+
+    var locked: bool = GameManager.boost_locked
+    var boosting: bool = TouchInput.is_boosting and GameManager.can_boost()
     var br: Rect2 = layout.boost
     var r := Rect2(W * br.position.x, H * br.position.y, W * br.size.x, H * br.size.y)
-    var font := ThemeDB.fallback_font
-    var is_active: bool = TouchInput.is_boosting
+    if locked:
+        # พลังบูสต์หมด (รอชาร์จ) → ปุ่มปกติสีเทาจาง + ข้อความ "ชาร์จ..." เหนือปุ่ม
+        if _boost_tex:
+            draw_texture_rect(_boost_tex, r, false, Color(0.45, 0.45, 0.50, 0.9))
+        var font := ThemeDB.fallback_font
+        var fs := 32
+        var col := Color(1.0, 0.85, 0.35, 0.6 + 0.4 * absf(sin(Time.get_ticks_msec() * 0.004)))
+        var pos := Vector2(r.position.x - 40.0, r.position.y - 2.0)
+        draw_string(font, pos + Vector2(2, 2), "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, fs, Color(0, 0, 0, 0.6))
+        draw_string(font, pos, "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, fs, col)
+    elif not boosting and _boost_tex:
+        draw_texture_rect(_boost_tex, r, false, Color.WHITE)
 
-    # ── Draw texture ──────────────────────────────────────────────
-    if _boost_tex:
-        # ปกติ = สีเดิม, กด = เปลี่ยนเป็นเขียว
-        var mod_col := Color.WHITE
-        draw_texture_rect(_boost_tex, r, false, mod_col)
-    else:
-        # Fallback ถ้าโหลด texture ไม่ได้
-        var rad := minf(r.size.x, r.size.y) * 0.28
-        _draw_rounded_rect(r, rad, Color(0.04, 0.08, 0.18, 0.92))
-
-    # ── "BOOST" text (ด้านขวาของ icon จรวด) ──────────────────────
-    var txt_sz := int(minf(r.size.y * 0.42, r.size.x * 0.13))
-    # ข้อความอยู่ครึ่งขวาของปุ่ม (icon จรวดอยู่ซ้าย ~45%)
-    var txt_x  := r.position.x + r.size.x * 0.38
-    var txt_y  := r.position.y + (r.size.y + txt_sz * 0.45) * 0.5
-    var txt_w  := r.size.x * 0.50
-    var txt_col := Color(0.30, 1.0, 0.45, 1.0) if is_active else Color(1.0, 1.0, 1.0, 0.95)
-    # Drop shadow
-    draw_string(font, Vector2(txt_x + 2, txt_y + 2), "BOOST",
-        HORIZONTAL_ALIGNMENT_CENTER, txt_w, txt_sz, Color(0, 0, 0, 0.50))
-    # Main text
-    draw_string(font, Vector2(txt_x, txt_y), "BOOST",
-        HORIZONTAL_ALIGNMENT_CENTER, txt_w, txt_sz, txt_col)
-
-
+func _draw_idle_button(tex: Texture2D, frac: Rect2, W: float, H: float, pressed: bool) -> void:
+    if pressed or tex == null:
+        return
+    draw_texture_rect(tex, Rect2(W * frac.position.x, H * frac.position.y,
+                                 W * frac.size.x, H * frac.size.y), false, Color.WHITE)
 
 # ═══════════════════════════════════════════════════════════════
 #  STATUS PANEL  —  สถานะเกราะ / โล่เปิด–ปิด
@@ -568,7 +588,10 @@ func _draw_status_panel(W: float, H: float, layout: Dictionary) -> void:
     var tex: Texture2D = _shield_active_tex if _shield_on else _shield_inactive_tex
 
     if tex:
-        draw_texture_rect(tex, r, false, Color.WHITE)
+        # ไอคอนโล่ (สี่เหลี่ยมจัตุรัส) กลางจอสถานะ — ไม่มีโล่ = โล่ใส, ได้ไอเทมโล่ = โล่เขียว
+        var side := minf(r.size.x, r.size.y) * 0.80
+        draw_texture_rect(tex, Rect2(r.get_center() - Vector2(side, side) * 0.5, Vector2(side, side)),
+            false, Color.WHITE)
     else:
         # Fallback: วาด vector ถ้าโหลด texture ไม่ได้
         var rad := minf(r.size.x, r.size.y) * 0.18
@@ -675,6 +698,6 @@ func _item_label(t: String) -> String:
     match t:
         "quiz":   return "❓ คำถาม"
         "shield": return "🛡 โล่ป้องกัน"
-        "energy": return "⚡ พลังงาน"
+        "energy": return "⚡ พลังบูสต์"
         "score":  return "🪙 เหรียญ"
     return ""

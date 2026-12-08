@@ -34,26 +34,23 @@ var _sun_3d:       Node3D    = null   # หมุนดวงอาทิตย�
 var _preview_vp:   SubViewport = null  # viewport ใน info panel
 var _preview_3d:   Node3D    = null   # หมุน planet ใน info panel
 
-# ── ตำแหน่งดวงอาทิตย์ + ค่าแปลง orbit_radius_px → พิกัดบนจอ ──────
-const SUN_POS:        Vector2 = Vector2(270.0, 560.0)
-const ORBIT_BASE:      float  = 220.0   # ระยะห่างขั้นต่ำจากดวงอาทิตย์ (ดวงจันทร์)
-const ORBIT_SCALE:     float  = 4.0     # ขยายค่า orbit_radius_px จาก json
-const ELLIPSE_FLATTEN:  float = 0.32    # ความแบนของวงรี (ry / rx)
+# ── ตำแหน่งดวงอาทิตย์ ──────────────────────────────────────────────
+const SUN_POS:        Vector2 = Vector2(95.0, 560.0)   # ชิดซ้าย ล้นขอบจอเล็กน้อย (แบบ storyboard)
 
-# มุมวางแต่ละดาวรอบวงรี (องศา) เพื่อให้กระจายแนวตั้งสวยงามแบบ storyboard
-# หมายเหตุ: "moon" ไม่อยู่ในวงโคจรรอบดวงอาทิตย์ — มันคือบริวารของโลก
-# จึงถูกตัดออกจาก loop หลักและวางใกล้ "earth" แทน (ดู _build_solar_map)
-const ANGLE_DEG: Dictionary = {
-    # ดาวเคราะห์ชั้นใน สลับ บน/ล่าง (ซิกแซก) ไม่ให้ดาวและป้ายชื่อซ้อนกัน
-    "mercury": -35.0, "venus": 30.0, "earth": -28.0, "mars": 24.0,
-    "jupiter": -20.0, "saturn": 18.0, "uranus": -22.0, "neptune": 15.0, "pluto": -10.0,
+# ── หน้าเลือกดาวแบบ storyboard: การ์ดเรียงแถวเดียว ─────────────────
+# คอลัมน์เรียงตามระยะจากดวงอาทิตย์; คอลัมน์ที่ 3 แบ่ง 2 แถว: ดวงจันทร์ (บน) / โลก (ล่าง)
+const CARD_COLUMNS: Array = [["mercury"], ["venus"], ["moon", "earth"], ["mars"],
+    ["jupiter"], ["saturn"], ["uranus"], ["neptune"], ["pluto"]]
+# ขนาดดาวบนการ์ด (px) — คงสัดส่วนเล็ก/ใหญ่ให้เด็กเห็นความต่าง แต่บีบดาวแก๊สให้พอดีจอ
+const CARD_PLANET_PX: Dictionary = {
+    "moon": 52.0, "mercury": 62.0, "venus": 90.0, "earth": 96.0, "mars": 74.0,
+    "jupiter": 160.0, "saturn": 200.0, "uranus": 118.0, "neptune": 116.0, "pluto": 48.0,
 }
-
-# ── ดวงจันทร์ลอยเป็นบริวารข้างโลก ไม่ใช่วงโคจรรอบดวงอาทิตย์ ──
-# อยู่ใกล้โลก + ป้ายชื่อของดวงจันทร์ถูกสลับไปไว้ด้านบน (ดู planet_node.gd)
-# จึงไม่ทับป้ายชื่อของโลกที่อยู่ด้านล่างแม้จะอยู่ใกล้กันมาก
-const MOON_OFFSET_PX:  float = 80.0   # ระยะห่างจากโลกบนจอ (พิกเซล)
-const MOON_ANGLE_DEG:  float = -75.0  # มุมตำแหน่งของดวงจันทร์เทียบกับโลก (ขึ้น-ขวา ห่างจากศุกร์)
+const ROW_LEFT    := 250.0    # ขอบซ้ายของแถวการ์ด (ถัดจากดวงอาทิตย์)
+const ROW_RIGHT   := 1905.0
+const ROW_CENTER_Y := 560.0
+const COL_GAP     := 10.0
+const STACK_GAP   := 10.0     # ระยะห่างการ์ดดวงจันทร์-โลกในคอลัมน์เดียวกัน
 
 const DEFAULT_HIGHLIGHT := "moon"
 
@@ -210,49 +207,69 @@ func _build_sun_glow(sun_diam: float) -> void:
 # ─── Build map ────────────────────────────────────────────────
 func _build_solar_map() -> void:
     var planet_scene: PackedScene = load(PLANET_SCENE)
-    var radii: Array = []
-
-    # ── ดาวเคราะห์ที่โคจรรอบดวงอาทิตย์จริง (ไม่รวมดวงจันทร์) ──
-    for planet in PlanetData.planets:
-        var pid: String = planet.get("id", "")
-        if pid == "moon":
-            continue   # ดวงจันทร์ไม่มีวงโคจรรอบดวงอาทิตย์ของตัวเอง — วางไว้ข้างโลกแทน
-
-        var orbit_px: float = float(planet.get("orbit_radius_px", 0))
-        var rx: float = ORBIT_BASE + orbit_px * ORBIT_SCALE
-        var ry: float = rx * ELLIPSE_FLATTEN
-        radii.append(Vector2(rx, ry))
-
-        var angle_deg: float = ANGLE_DEG.get(pid, 0.0)
-        var angle_rad: float = deg_to_rad(angle_deg)
-        var offset := Vector2(cos(angle_rad) * rx, sin(angle_rad) * ry)
-
-        var node: Area2D = planet_scene.instantiate()
-        node.planet_id = pid
-        node.position  = SUN_POS + offset
-        node.planet_tapped.connect(_on_planet_tapped)
-        solar_map.add_child(node)
-        _planet_nodes[pid] = node
-
-    # ── ดวงจันทร์: วางเป็นบริวารข้างโลก แทนวงโคจรรอบดวงอาทิตย์ ──
-    if _planet_nodes.has("earth"):
-        var earth_node: Area2D = _planet_nodes["earth"]
-        var moon_angle_rad: float = deg_to_rad(MOON_ANGLE_DEG)
-        var moon_offset := Vector2(cos(moon_angle_rad), sin(moon_angle_rad)) * MOON_OFFSET_PX
-
-        var moon_node: Area2D = planet_scene.instantiate()
-        moon_node.planet_id = "moon"
-        moon_node.position  = earth_node.position + moon_offset
-        moon_node.planet_tapped.connect(_on_planet_tapped)
-        solar_map.add_child(moon_node)
-        _planet_nodes["moon"] = moon_node
-
-    orbit_paths.position = SUN_POS
-    orbit_paths.set_radii(radii)
-
+    for col in CARD_COLUMNS:
+        for pid in col:
+            if PlanetData.get_planet(pid).is_empty():
+                continue
+            var node: Area2D = planet_scene.instantiate()
+            node.planet_id = pid
+            node.card_planet_px = CARD_PLANET_PX.get(pid, 80.0)
+            node.planet_tapped.connect(_on_planet_tapped)
+            solar_map.add_child(node)
+            _planet_nodes[pid] = node
     # Highlight ดาวเริ่มต้น (ดวงจันทร์ - ภารกิจแรก) ตาม storyboard
     if _planet_nodes.has(DEFAULT_HIGHLIGHT):
         _planet_nodes[DEFAULT_HIGHLIGHT].set_selected(true)
+    _layout_cards.call_deferred()
+
+# จัดการ์ดเป็นคอลัมน์ในแถวเดียว (ต้องรอให้การ์ดคำนวณขนาดจากข้อความก่อน)
+func _layout_cards() -> void:
+    await get_tree().process_frame
+    await get_tree().process_frame
+    for pid in _planet_nodes:
+        _planet_nodes[pid].refresh_card_size()
+    var cols: Array = []      # [{ids, w}]
+    var total_w := 0.0
+    for col in CARD_COLUMNS:
+        var ids: Array = col.filter(func(p): return _planet_nodes.has(p))
+        if ids.is_empty():
+            continue
+        var w := 0.0
+        for pid in ids:
+            w = maxf(w, (_planet_nodes[pid].card_size() as Vector2).x)
+        for pid in ids:
+            _planet_nodes[pid].set_card_width(w)   # ดวงจันทร์/โลกกว้างเท่ากัน
+        cols.append({"ids": ids, "w": w})
+        total_w += w
+    var avail := ROW_RIGHT - ROW_LEFT
+    var gap := COL_GAP
+    total_w += gap * (cols.size() - 1)
+    # กว้างเกินจอ → ย่อทั้งแถว (ไม่ควรเกิดกับข้อความปัจจุบัน)
+    var k := minf(1.0, avail / total_w)
+    var x := ROW_LEFT + (avail - total_w * k) * 0.5
+    var radii: Array = []
+    for c in cols:
+        var w: float = c.w * k
+        var cx := x + w * 0.5
+        var heights: Array = []
+        var stack_h := 0.0
+        for pid in c.ids:
+            var h: float = (_planet_nodes[pid].card_size() as Vector2).y * k
+            heights.append(h)
+            stack_h += h
+        stack_h += STACK_GAP * (c.ids.size() - 1)
+        var top := ROW_CENTER_Y - stack_h * 0.5
+        for i in c.ids.size():
+            var node: Area2D = _planet_nodes[c.ids[i]]
+            node.scale = Vector2.ONE * k
+            node.position = Vector2(cx, top + node.card_top_offset() * k)
+            top += heights[i] + STACK_GAP
+        # เส้นวงโคจรโค้งผ่านกลางคอลัมน์ (ศูนย์กลางที่ดวงอาทิตย์) — ดวงจันทร์ใช้วงเดียวกับโลก
+        var rx := cx - SUN_POS.x
+        radii.append(Vector2(rx, rx * 1.45))
+        x += w + gap * k
+    orbit_paths.position = SUN_POS
+    orbit_paths.set_radii(radii)
 
 # ยกเลิกการเลือกดาวทุกดวง (ไม่กะพริบ ไม่ไฮไลต์)
 func _clear_selection() -> void:
@@ -388,22 +405,11 @@ func _build_sun_2d(diam: float) -> void:
     _add_sun_corona(diam)
     _add_sun_label(diam)
 
-# ป้ายชื่อดวงอาทิตย์ — สไตล์เดียวกับป้ายดาวเคราะห์ (planet_node.gd) วางใต้ดวง แตะเพื่อดูข้อมูลได้
+# ป้ายชื่อดวงอาทิตย์ — กรอบการ์ดเดียวกับป้ายดาวเคราะห์ (planet_node.gd) วางใต้ดวง แตะเพื่อดูข้อมูลได้
 func _add_sun_label(diam: float) -> void:
     var tag := PanelContainer.new()
     tag.name = "SunLabelTag"
-    var sb := StyleBoxFlat.new()
-    sb.bg_color = Color(0.07, 0.05, 0.18, 0.80)
-    sb.border_color = Color(1.00, 0.72, 0.30, 0.85)   # ขอบส้มทองให้เข้ากับดวงอาทิตย์
-    sb.set_border_width_all(2)
-    sb.set_corner_radius_all(12)
-    sb.content_margin_left = 14
-    sb.content_margin_right = 14
-    sb.content_margin_top = 2
-    sb.content_margin_bottom = 4
-    sb.shadow_color = Color(0, 0, 0, 0.35)
-    sb.shadow_size = 4
-    sb.anti_aliasing = true
+    var sb := UITheme.planet_card_style()   # กรอบการ์ดเดียวกับป้ายดาวเคราะห์
     tag.add_theme_stylebox_override("panel", sb)
     var vb := VBoxContainer.new()
     vb.add_theme_constant_override("separation", -4)
@@ -411,13 +417,13 @@ func _add_sun_label(diam: float) -> void:
     tag.add_child(vb)
     var name_lbl := Label.new()
     name_lbl.text = "ดวงอาทิตย์"
-    name_lbl.add_theme_font_size_override("font_size", 24)
+    name_lbl.add_theme_font_size_override("font_size", 30)
     name_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55))
     name_lbl.add_theme_constant_override("outline_size", 10)
     name_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.01, 0.08, 0.95))
     var sun_sub_lbl := Label.new()
     sun_sub_lbl.text = "ศูนย์กลางระบบสุริยะ"
-    sun_sub_lbl.add_theme_font_size_override("font_size", 18)
+    sun_sub_lbl.add_theme_font_size_override("font_size", 24)
     sun_sub_lbl.add_theme_color_override("font_color", Color(1.0, 0.68, 0.30))
     sun_sub_lbl.add_theme_constant_override("outline_size", 8)
     sun_sub_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.01, 0.08, 0.9))
@@ -436,6 +442,7 @@ func _add_sun_label(diam: float) -> void:
     tag.size = sz
     # ใต้ตัวดวง (เลยปลายเปลวไฟเล็กน้อย)
     tag.position = SUN_POS + Vector2(-sz.x * 0.5, diam * 0.5 + 34.0)
+    tag.position.x = maxf(tag.position.x, 12.0)   # ดวงอาทิตย์ล้นขอบซ้าย → ป้ายไม่ให้ตกขอบจอ
 
 # ภาพดวงอาทิตย์ (แกนขาวเหลือง → ขอบส้ม) — ใช้ทั้งบนแผนที่และในกล่องข้อมูล
 func _make_sun_texture() -> Texture2D:

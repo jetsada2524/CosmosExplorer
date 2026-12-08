@@ -50,6 +50,41 @@ func _build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.add_child(content)
 
+    # ── 6.6 ค่าหน้างาน (นิทรรศการ) ──────────────────────────────
+    _add_section_header(content, "🎪 ค่าหน้างาน")
+
+    var diff_opt := _add_option_row(content, "ระดับความยาก (ทุกดาว)",
+        GameSettings.DIFFICULTY_NAMES, GameSettings.difficulty)
+    diff_opt.item_selected.connect(GameSettings.set_difficulty)
+
+    var idle_spin := _add_spin_row(content, "ไม่มีการแตะกี่วินาที → กลับหน้าแรก",
+        GameSettings.idle_timeout, 30.0, 600.0, 10.0)
+    idle_spin.value_changed.connect(GameSettings.set_idle_timeout)
+
+    var bgm_spin := _add_spin_row(content, "ระดับเสียงเพลง (%)",
+        GameSettings.bgm_volume * 100.0, 0.0, 100.0, 5.0)
+    bgm_spin.value_changed.connect(func(v: float): GameSettings.set_bgm_volume(v / 100.0))
+
+    var sfx_spin := _add_spin_row(content, "ระดับเสียงเอฟเฟกต์ (%)",
+        GameSettings.sfx_volume * 100.0, 0.0, 100.0, 5.0)
+    sfx_spin.value_changed.connect(func(v: float): GameSettings.set_sfx_volume(v / 100.0))
+
+    # ── สำรอง/ย้ายข้อมูลตารางคะแนน ──────────────────────────────
+    _add_section_header(content, "🏆 ข้อมูลตารางคะแนน")
+    var lb_row := HBoxContainer.new()
+    lb_row.add_theme_constant_override("separation", 12)
+    content.add_child(lb_row)
+    var export_btn := _add_small_btn(lb_row, "⬇ Export", _on_export_pressed)
+    var import_btn := _add_small_btn(lb_row, "⬆ Import", _on_import_pressed)
+    import_btn.disabled = OS.has_feature("web")
+    export_btn.tooltip_text = "บันทึกตารางคะแนนเป็นไฟล์ .json"
+    _status_lbl = Label.new()
+    _status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _status_lbl.add_theme_font_size_override("font_size", UITheme.FONT_TINY)
+    _status_lbl.add_theme_color_override("font_color", UITheme.C_TEXT_LIGHT)
+    _status_lbl.text = "สำรองอัตโนมัติรายวันที่: " + ProjectSettings.globalize_path(LeaderboardManager.BACKUP_DIR)
+    content.add_child(_status_lbl)
+
     # ── 6.1 เวลาในการเล่นแต่ละดวงดาว ───────────────────────────
     _add_section_header(content, "🪐 เวลาในการเล่นแต่ละดวงดาว (วินาที)")
     for p in PlanetData.planets:
@@ -80,11 +115,11 @@ func _build_ui() -> void:
         GameSettings.boost_speed_mult, 1.0, 4.0, 0.1)
     speed_spin.value_changed.connect(GameSettings.set_boost_speed_mult)
 
-    var drain_spin := _add_spin_row(content, "Energy ลด %/วินาที ตอน boost",
+    var drain_spin := _add_spin_row(content, "พลังบูสต์ลด %/วินาที ตอน boost",
         GameSettings.energy_drain_boost, 0.0, 50.0, 1.0)
     drain_spin.value_changed.connect(GameSettings.set_energy_drain_boost)
 
-    var regen_spin := _add_spin_row(content, "Energy ฟื้น %/วินาที ตอนไม่ boost",
+    var regen_spin := _add_spin_row(content, "พลังบูสต์ฟื้น %/วินาที ตอนไม่ boost",
         GameSettings.energy_idle_regen, 0.0, 20.0, 0.5)
     regen_spin.value_changed.connect(GameSettings.set_energy_idle_regen)
 
@@ -106,6 +141,15 @@ func _build_ui() -> void:
     reset_btn.pressed.connect(_on_reset_pressed)
     btn_row.add_child(reset_btn)
 
+    if OS.has_feature("pc"):
+        var quit_btn := Button.new()
+        quit_btn.text = "⏻ ปิดโปรแกรม"
+        quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        quit_btn.custom_minimum_size = Vector2(0, 64)
+        UITheme.style_button(quit_btn, UITheme.C_ACCENT_CORAL, UITheme.C_TEXT_WHITE, UITheme.BTN_RADIUS)
+        quit_btn.pressed.connect(_on_quit_pressed)
+        btn_row.add_child(quit_btn)
+
     var close_btn := Button.new()
     close_btn.text = "✅ ปิด"
     close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -113,6 +157,80 @@ func _build_ui() -> void:
     UITheme.style_button(close_btn, UITheme.C_ACCENT_GREEN, UITheme.C_TEXT_WHITE, UITheme.BTN_RADIUS)
     close_btn.pressed.connect(_on_close_pressed)
     btn_row.add_child(close_btn)
+
+var _status_lbl: Label = null
+
+func _add_option_row(parent: VBoxContainer, label_text: String,
+        items: Array[String], selected: int) -> OptionButton:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 12)
+    var lbl := Label.new()
+    lbl.text = label_text
+    lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    lbl.add_theme_font_size_override("font_size", UITheme.FONT_SMALL)
+    lbl.add_theme_color_override("font_color", UITheme.C_TEXT_LIGHT)
+    row.add_child(lbl)
+    var opt := OptionButton.new()
+    for it in items:
+        opt.add_item(it)
+    opt.selected = selected
+    opt.custom_minimum_size = Vector2(150, 0)
+    row.add_child(opt)
+    parent.add_child(row)
+    return opt
+
+func _add_small_btn(parent: Control, text: String, cb: Callable) -> Button:
+    var b := Button.new()
+    b.text = text
+    b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    b.custom_minimum_size = Vector2(0, 56)
+    UITheme.style_button(b, UITheme.C_ACCENT_CYAN, UITheme.C_BG_DARK, UITheme.BTN_RADIUS)
+    b.pressed.connect(cb)
+    parent.add_child(b)
+    return b
+
+# ── Export / Import ตารางคะแนน ──────────────────────────────────
+func _export_file_name() -> String:
+    return "leaderboard_%s.json" % Time.get_datetime_string_from_system().replace(":", "-")
+
+func _on_export_pressed() -> void:
+    SoundManager.play_sfx("btn_click")
+    var text := LeaderboardManager.export_json()
+    if OS.has_feature("web"):
+        JavaScriptBridge.download_buffer(text.to_utf8_buffer(), _export_file_name(), "application/json")
+        _status_lbl.text = "✅ ดาวน์โหลดไฟล์ตารางคะแนนแล้ว"
+        return
+    var dlg := _file_dialog(FileDialog.FILE_MODE_SAVE_FILE)
+    dlg.current_file = _export_file_name()
+    dlg.file_selected.connect(func(path: String):
+        var f := FileAccess.open(path, FileAccess.WRITE)
+        if f == null:
+            _status_lbl.text = "❌ บันทึกไม่สำเร็จ: " + path
+            return
+        f.store_string(text)
+        _status_lbl.text = "✅ Export แล้ว: " + path)
+    dlg.popup_centered_ratio(0.7)
+
+func _on_import_pressed() -> void:
+    SoundManager.play_sfx("btn_click")
+    var dlg := _file_dialog(FileDialog.FILE_MODE_OPEN_FILE)
+    dlg.file_selected.connect(func(path: String):
+        if LeaderboardManager.import_json(FileAccess.get_file_as_string(path)):
+            _status_lbl.text = "✅ Import แล้ว (%d รายการ)" % LeaderboardManager.entries.size()
+        else:
+            _status_lbl.text = "❌ ไฟล์ไม่ถูกต้อง — ข้อมูลเดิมไม่ถูกแก้ไข")
+    dlg.popup_centered_ratio(0.7)
+
+func _file_dialog(mode: FileDialog.FileMode) -> FileDialog:
+    var dlg := FileDialog.new()
+    dlg.file_mode = mode
+    dlg.access = FileDialog.ACCESS_FILESYSTEM
+    dlg.use_native_dialog = true
+    dlg.filters = PackedStringArray(["*.json ; JSON"])
+    dlg.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DESKTOP)
+    dlg.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(dlg)
+    return dlg
 
 func _add_section_header(parent: VBoxContainer, text: String) -> void:
     var lbl := Label.new()
@@ -168,6 +286,17 @@ func _on_reset_pressed() -> void:
     SoundManager.play_sfx("btn_click")
     GameSettings.reset_to_defaults()
     queue_free()
+
+func _on_quit_pressed() -> void:
+    var dlg := ConfirmationDialog.new()
+    dlg.title = "ปิดโปรแกรม"
+    dlg.dialog_text = "ปิดเกมและออกสู่ Windows?"
+    dlg.ok_button_text = "ปิดโปรแกรม"
+    dlg.cancel_button_text = "ยกเลิก"
+    dlg.process_mode = Node.PROCESS_MODE_ALWAYS
+    dlg.confirmed.connect(GameManager.quit_by_staff)
+    add_child(dlg)
+    dlg.popup_centered()
 
 func _on_close_pressed() -> void:
     SoundManager.play_sfx("btn_click")

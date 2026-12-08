@@ -52,7 +52,7 @@ func _apply_styles() -> void:
     feedback_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
     feedback_panel.size_flags_vertical   = Control.SIZE_SHRINK_BEGIN   # ชิดใต้ปุ่มคำตอบ ห่างจากมุมล่างของกรอบ
     feedback_panel.custom_minimum_size   = Vector2(FEEDBACK_W, 0)
-    feedback_label.add_theme_font_size_override("font_size", 22)
+    feedback_label.add_theme_font_size_override("font_size", 30)
     feedback_label.add_theme_color_override("font_color", UITheme.C_TEXT_WHITE)
     bonus_label.add_theme_font_size_override("font_size", UITheme.FONT_BODY)
     art_icon.add_theme_font_size_override("font_size", 120)

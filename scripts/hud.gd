@@ -366,7 +366,7 @@ func _build_arc_gauges() -> void:
 
     # Add text labels inside each gauge
     _hp_pct_lbl  = _make_gauge_label_pair(hp_gauge,     "HP",  Color(0.08, 0.93, 0.33, 1.0))
-    _eng_pct_lbl = _make_gauge_label_pair(energy_gauge, "ENG", Color(0.05, 0.85, 1.00, 1.0))
+    _eng_pct_lbl = _make_gauge_label_pair(energy_gauge, "BOOST", Color(0.05, 0.85, 1.00, 1.0))
 
 func _make_gauge_label_pair(gauge: Control, icon: String, c: Color) -> Label:
     var icon_lbl := Label.new()
@@ -516,7 +516,7 @@ func _process(delta: float) -> void:
     speed_label.text = "%d" % int(_current_speed)
 
     # ── Boost effects ──
-    boost_flash.visible = TouchInput.is_boosting and GameManager.current_energy > 0.0
+    boost_flash.visible = TouchInput.is_boosting and GameManager.can_boost()
     boost_badge.visible = boost_flash.visible
 
     # ── Steer marker position ──
@@ -662,18 +662,13 @@ func _apply_ship_layout() -> void:
     var W := vp.x
     var H := vp.y
 
-    # ปุ่มเลี้ยวซ้าย — Vector2 center + radius → bounding rect
-    var sl_c: Vector2 = lay.steer_l
-    var sl_r: float   = float(lay.steer_radius) * W
-    _set_btn_rect(steer_left_btn,
-        sl_c.x * W - sl_r, sl_c.y * H - sl_r, sl_r * 2.0, sl_r * 2.0)
-    steer_left_btn.modulate = Color(1, 1, 1, 0.01)  # แทบโปร่งใส
+    # ปุ่มเลี้ยวซ้าย/ขวา — Rect2 ตรงกับปุ่มในภาพห้องนักบิน (ภาพปุ่มวาดใน cockpit_overlay)
+    var sl: Rect2 = lay.steer_l
+    _set_btn_rect(steer_left_btn, sl.position.x * W, sl.position.y * H, sl.size.x * W, sl.size.y * H)
+    steer_left_btn.modulate = Color(1, 1, 1, 0.01)  # แทบโปร่งใส — รับการแตะอย่างเดียว
 
-    # ปุ่มเลี้ยวขวา — Vector2 center + radius → bounding rect
-    var sr_c: Vector2 = lay.steer_r
-    var sr_r: float   = float(lay.steer_radius) * W
-    _set_btn_rect(steer_right_btn,
-        sr_c.x * W - sr_r, sr_c.y * H - sr_r, sr_r * 2.0, sr_r * 2.0)
+    var sr: Rect2 = lay.steer_r
+    _set_btn_rect(steer_right_btn, sr.position.x * W, sr.position.y * H, sr.size.x * W, sr.size.y * H)
     steer_right_btn.modulate = Color(1, 1, 1, 0.01)
 
     # ปุ่ม Boost
@@ -753,7 +748,7 @@ const SHIP_ICONS: Array[String] = [   # ลำดับเดียวกับ�
     "res://assets/ui/ship_three_comet_icon.png",
 ]
 # รูปยานต้นฉบับหันซ้ายหรือไม่ (Explorer: ไฟท้ายอยู่ขวา, Comet: ช่องหน้าต่างอยู่ซ้าย, Wing: หัวอยู่ขวาแล้ว)
-const SHIP_FACES_LEFT: Array[bool] = [true, false, true]
+const SHIP_FACES_LEFT: Array[bool] = [true, false, false]
 
 func _hud_tex(path: String) -> Texture2D:
     if ResourceLoader.exists(path):

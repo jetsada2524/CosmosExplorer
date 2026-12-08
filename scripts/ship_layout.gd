@@ -4,8 +4,8 @@ class_name ShipLayout
 #  ship_layout.gd — ตำแหน่ง UI ของแต่ละยาน (fraction ของ 1920×1080)
 #  ทุกค่าเป็น fraction 0.0–1.0 ของ viewport
 #
-#  steer_l / steer_r  → Vector2 center + steer_r_radius (fraction of W)
-#  boost / status     → Rect2 (fraction)
+#  steer_l / steer_r / boost / status → Rect2 (fraction)
+#  hp_center / eng_center → Vector2 center, gauge_r → fraction of W
 # ==============================================================
 
 ## Toggle this to show/hide debug borders on gameplay
@@ -19,51 +19,53 @@ const DBG_STATUS  := Color(1.0, 0.2, 0.8, 0.85)   # magenta
 const DBG_HP      := Color(0.1, 0.9, 0.3, 0.60)   # green (gauge)
 const DBG_ENG     := Color(0.1, 0.7, 1.0, 0.60)   # blue (gauge)
 
+# ภาพห้องนักบินชุดใหม่ (12/2026) ทั้ง 3 ลำใช้ผังเดียวกัน ต่างแค่สีไฟตกแต่ง
+# ค่าวัดจากภาพ 2752×1536 ที่แสดงแบบ KEEP_ASPECT_COVERED บนจอ 1920×1080
+#   (สเกล 1080/1536, ตัดขอบซ้าย-ขวาข้างละ ~7.5 px) — ถ้าเปลี่ยนภาพต้องวัดใหม่
+# steer_l / steer_r / boost = กรอบปุ่ม "สถานะปกติ" (btn_*_idle.png) ที่วางทับปุ่มเรืองแสงในภาพ
+#   และใช้เป็นพื้นที่รับการแตะด้วย
 const LAYOUTS: Dictionary = {
-    # ── Ship 1: Explorer (teal/cream) ────────────────────────
+    # ── Ship 1: Explorer (ฟ้า) ──
     0: {
         "name":          "Explorer",
-        "hp_center":     Vector2(0.318, 0.629),
-        "eng_center":    Vector2(0.727, 0.629),
-        "gauge_r":       0.053,
-        "steer_l":       Vector2(0.335, 0.855),
-        "steer_r":       Vector2(0.703, 0.855),
-        "steer_radius":  0.040,
-        "status":        Rect2(0.430, 0.571, 0.182, 0.189),
-        "boost":         Rect2(0.428, 0.798, 0.183, 0.150),
-        "dash_top":      0.36,
+        "hp_center":     Vector2(0.3286, 0.7715),
+        "eng_center":    Vector2(0.6725, 0.7708),
+        "gauge_r":       0.058,
+        "steer_l":       Rect2(0.0382, 0.7421, 0.1611, 0.2496),
+        "steer_r":       Rect2(0.7979, 0.7393, 0.1599, 0.2521),
+        "status":        Rect2(0.4443, 0.6224, 0.1113, 0.1641),
+        "boost":         Rect2(0.4404, 0.8180, 0.1215, 0.1907),
+        "dash_top":      0.585,
         "spawn_x_min":   0.42,
         "spawn_x_max":   0.58,
     },
-    # ── Ship 2: Comet (orange) ───────────────────────────────
+    # ── Ship 2: Wing (ม่วง) ──
     1: {
-        "name":          "Comet",
-        "hp_center":     Vector2(0.344, 0.670),
-        "eng_center":    Vector2(0.676, 0.670),
-        "gauge_r":       0.047,
-        "steer_l":       Vector2(0.149, 0.849),
-        "steer_r":       Vector2(0.867, 0.849),
-        "steer_radius":  0.047,
-        "status":        Rect2(0.444, 0.629, 0.132, 0.104),
-        "boost":         Rect2(0.439, 0.771, 0.144, 0.115),
-        "dash_top":      0.32,
+        "name":          "Wing",
+        "hp_center":     Vector2(0.3286, 0.7715),
+        "eng_center":    Vector2(0.6725, 0.7708),
+        "gauge_r":       0.058,
+        "steer_l":       Rect2(0.0382, 0.7421, 0.1611, 0.2496),
+        "steer_r":       Rect2(0.7979, 0.7393, 0.1599, 0.2521),
+        "status":        Rect2(0.4443, 0.6224, 0.1113, 0.1641),
+        "boost":         Rect2(0.4404, 0.8180, 0.1215, 0.1907),
+        "dash_top":      0.585,
         "spawn_x_min":   0.42,
         "spawn_x_max":   0.58,
     },
-    # ── Ship 3: Starwing (purple) ────────────────────────────
+    # ── Ship 3: Comet Pod (ส้ม) ──
     2: {
-        "name":          "Starwing",
-        "hp_center":     Vector2(0.164, 0.635),
-        "eng_center":    Vector2(0.878, 0.634),
-        "gauge_r":       0.072,
-        "steer_l":       Vector2(0.307, 0.807),
-        "steer_r":       Vector2(0.739, 0.807),
-        "steer_radius":  0.055,
-        "status":        Rect2(0.421, 0.658, 0.207, 0.144),
-        "boost":         Rect2(0.419, 0.816, 0.209, 0.134),
-        "dash_top":      0.40,
-        "spawn_x_min":   0.38,
-        "spawn_x_max":   0.62,
+        "name":          "Comet Pod",
+        "hp_center":     Vector2(0.3286, 0.7715),
+        "eng_center":    Vector2(0.6725, 0.7708),
+        "gauge_r":       0.058,
+        "steer_l":       Rect2(0.0382, 0.7421, 0.1611, 0.2496),
+        "steer_r":       Rect2(0.7979, 0.7393, 0.1599, 0.2521),
+        "status":        Rect2(0.4443, 0.6224, 0.1113, 0.1641),
+        "boost":         Rect2(0.4404, 0.8180, 0.1215, 0.1907),
+        "dash_top":      0.585,
+        "spawn_x_min":   0.42,
+        "spawn_x_max":   0.58,
     },
 }
 
@@ -84,21 +86,13 @@ static func draw_debug(canvas: Control, W: float, H: float, layout: Dictionary) 
 
     var font := ThemeDB.fallback_font
 
-    # ── Steer L (circle) ──────────────────────────────────────
-    var sl_c := Vector2(W * float(layout.steer_l.x), H * float(layout.steer_l.y))
-    var sl_r := W * float(layout.steer_radius)
-    canvas.draw_arc(sl_c, sl_r, 0.0, TAU, 48, DBG_STEER_L, 2.5)
-    canvas.draw_arc(sl_c, 4.0, 0.0, TAU, 12, DBG_STEER_L, 2.0)
-    canvas.draw_string(font, sl_c + Vector2(-30, -sl_r - 8), "STEER_L",
-        HORIZONTAL_ALIGNMENT_CENTER, 60, 11, DBG_STEER_L)
-
-    # ── Steer R (circle) ──────────────────────────────────────
-    var sr_c := Vector2(W * float(layout.steer_r.x), H * float(layout.steer_r.y))
-    var sr_r := W * float(layout.steer_radius)
-    canvas.draw_arc(sr_c, sr_r, 0.0, TAU, 48, DBG_STEER_R, 2.5)
-    canvas.draw_arc(sr_c, 4.0, 0.0, TAU, 12, DBG_STEER_R, 2.0)
-    canvas.draw_string(font, sr_c + Vector2(-30, -sr_r - 8), "STEER_R",
-        HORIZONTAL_ALIGNMENT_CENTER, 60, 11, DBG_STEER_R)
+    # ── Steer L / R (rect) ────────────────────────────────────
+    for pair in [[layout.steer_l, DBG_STEER_L, "STEER_L"], [layout.steer_r, DBG_STEER_R, "STEER_R"]]:
+        var fr := pair[0] as Rect2
+        var rr := Rect2(W * fr.position.x, H * fr.position.y, W * fr.size.x, H * fr.size.y)
+        canvas.draw_rect(rr, pair[1], false, 2.5)
+        canvas.draw_string(font, rr.position + Vector2(4, -6), pair[2],
+            HORIZONTAL_ALIGNMENT_LEFT, 80, 11, pair[1])
 
     # ── Boost (rect) ──────────────────────────────────────────
     var boost_r := layout.boost as Rect2
@@ -138,6 +132,6 @@ static func draw_debug(canvas: Control, W: float, H: float, layout: Dictionary) 
         HORIZONTAL_ALIGNMENT_CENTER, 40, 10, DBG_ENG)
 
     # ── Info text (top-left) ──────────────────────────────────
-    var info := "DEBUG  ship=%s  steer_r=%.3f" % [layout.name, layout.steer_radius]
+    var info := "DEBUG  ship=%s" % layout.name
     canvas.draw_string(font, Vector2(10, 20), info,
         HORIZONTAL_ALIGNMENT_LEFT, 500, 12, Color(1, 1, 0, 0.8))
