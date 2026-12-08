@@ -1183,7 +1183,7 @@ func _setup_dust_haze() -> void:
 func _enter_dust() -> void:
     _dust_haze = 1.0
     _dust_hold = DUST_HAZE_HOLD
-    SoundManager.play_sfx("shield")
+    SoundManager.play_sfx("shield_on")
 
 func _update_dust_haze(delta: float) -> void:
     if _haze_rect == null:
@@ -1580,7 +1580,7 @@ func _on_hit(meteor: Node3D) -> void:
             SoundManager.play_sfx("powerup")
         "score":
             GameManager.add_score(50)
-            SoundManager.play_sfx("coin")
+            SoundManager.play_sfx("powerup")
 
 # ────────────────────────────────────────────────────────────────
 # SHIELD
@@ -1589,12 +1589,12 @@ func _on_hit(meteor: Node3D) -> void:
 func _activate_shield() -> void:
     _shield_active = true
     shield_changed.emit(true)
-    SoundManager.play_sfx("shield_activate")
+    SoundManager.play_sfx("shield_on")
 
 func _use_shield() -> void:
     _shield_active = false
     shield_changed.emit(false)
-    SoundManager.play_sfx("shield_hit")
+    SoundManager.play_sfx("hit")
 
 # ────────────────────────────────────────────────────────────────
 # CAMERA SHAKE
