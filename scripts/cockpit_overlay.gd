@@ -13,7 +13,7 @@ var _shield_on:   bool  = false
 # ── Dashboard Labels ──────────────────────────────────────────
 var _speed_fill: float = 0.55   # updated from cockpit_3d via set_speed()
 
-# ── Radar ring system ─────────────────────────────────────────
+# ── อ้างอิงโลก 3D (ตั้งค่าโดย gameplay.gd) ────────────────────
 var _cockpit_3d: Node = null    # set by gameplay.gd after scene ready
 
 var _layout: Dictionary = {}
@@ -77,7 +77,7 @@ func _ready() -> void:
     resized.connect(queue_redraw)
 
 func _process(_delta: float) -> void:
-    # Continuously redraw so radar rings animate smoothly each frame
+    # วาดใหม่ทุกเฟรม (เกจกะพริบ / ปุ่มกด / ข้อความ "ชาร์จ...")
     queue_redraw()
 
 func _sync_size() -> void:
@@ -144,7 +144,7 @@ func _draw() -> void:
         _draw_boost_panel(W, H, _layout)
         _draw_status_panel(W, H, _layout)
 
-    _draw_radar_rings(W, H)
+    # ข้อเสนอกรรมการ 1.4: ไม่วาดวงกลม/กรอบตรวจจับการชนบนอุกกาบาตและไอเทมอีก (เอาออกทั้งหมด)
 
     # ── Debug borders for layout zones ─────────────────────────
     ShipLayout.draw_debug(self, W, H, _layout)
@@ -452,99 +452,6 @@ func _hp_color() -> Color:
     return C_HP_FULL
 
 # ═══════════════════════════════════════════════════════════════
-#  RADAR RINGS  —  แสดงตำแหน่งอุกาบาต/ไอเทมบน 2D overlay
-
-# รัศมีวงแจ้งเตือน (px) — คงที่ทุกระยะ
-const RADAR_RING_R := 28.0
-
-# มุมกรอบ 4 มุม (สี่เหลี่ยมรอบเป้า เว้นกลางด้านไว้) — เห็นเป้าชัด ไม่บังโมเดล
-func _draw_lock_brackets(c: Vector2, r: float, col: Color) -> void:
-    var arm := r * 0.45
-    for sx in [-1.0, 1.0]:
-        for sy in [-1.0, 1.0]:
-            var corner := c + Vector2(sx * r, sy * r)
-            draw_line(corner, corner - Vector2(sx * arm, 0.0), col, 2.5, true)
-            draw_line(corner, corner - Vector2(0.0, sy * arm), col, 2.5, true)
-
-# ═══════════════════════════════════════════════════════════════
-func _draw_radar_rings(W: float, H: float) -> void:
-    if not _cockpit_3d or not is_instance_valid(_cockpit_3d):
-        return
-    var cam: Camera3D = _cockpit_3d.camera
-    if not cam or not cam.is_inside_tree():
-        return
-    # อยู่ในกลุ่มฝุ่นดาว → มองไม่เห็นจริง ๆ ไม่แสดงกรอบเตือน/ป้ายไอเทม
-    if _cockpit_3d.is_vision_blocked():
-        return
-
-    var font := ThemeDB.fallback_font
-    var tt   := Time.get_ticks_msec() * 0.008
-    var cam_pos: Vector3 = cam.global_position
-    var cam_fwd: Vector3 = -cam.global_transform.basis.z
-
-    for m: Node3D in _cockpit_3d._active_meteors:
-        if not is_instance_valid(m):
-            continue
-        if m.get_meta("hit", false):
-            continue
-
-        var wpos: Vector3 = m.global_position
-        # Skip if behind camera
-        if cam_fwd.dot(wpos - cam_pos) <= 0.1:
-            continue
-
-        var sp: Vector2 = cam.unproject_position(wpos)
-        # Skip if off-screen
-        if sp.x < -60 or sp.x > W + 60 or sp.y < -60 or sp.y > H + 60:
-            continue
-
-        var mtype: String  = m.get_meta("type", "threat")
-        var mzone: String  = m.get_meta("zone", "middle")
-        if mtype == "dust":
-            continue   # ฝุ่นดาวไม่อันตราย ไม่ต้องมีกรอบเตือน
-        var sc_f: float    = m.scale.x
-        var dx: float      = wpos.x - cam_pos.x
-
-        # รัศมีคงที่ — ไม่ขยายตามระยะ, วาดแบบ 2D บนจอจึงหันหน้าเข้าหาผู้เล่นเสมอ
-        var ring_r := RADAR_RING_R
-
-        # Decorative zones (top/bottom): skip entirely — no radar ring
-        if mzone != "middle":
-            continue
-
-        if mtype == "threat":
-            # ── แดง = อยู่ในวิถีชน (ถ้ายานอยู่ตำแหน่ง X นี้ต่อไปจะชน)
-            # ── เขียว = พ้นรัศมีชนแล้ว (หลบไปแล้ว)
-            # ยานเลื่อนแค่แกน X → เช็กว่าความกว้างของอุกกาบาต/แท่ง ครอบตำแหน่งยานไหม
-            var half_w: float = float(m.get_meta("half_w", 0.0))
-            var reach: float
-            if m.has_meta("hit_r"):
-                reach = float(m.get_meta("hit_r")) + _cockpit_3d.SHIP_HALF_W * 0.5   # อุกกาบาต/ดาวหางพุ่ง
-            elif half_w > 0.0:
-                reach = half_w + _cockpit_3d.SHIP_HALF_W          # bar
-            else:
-                reach = _cockpit_3d.HIT_RADIUS_BASE * sc_f        # อุกกาบาตเดี่ยว
-            var ahead: bool     = wpos.z < cam_pos.z               # ยังไม่ผ่านยาน
-            var in_danger: bool = ahead and absf(dx) < reach
-            # เดิมวาดวงกลมแดง/เขียวทับทุกก้อน → ลูกค้าแจ้งว่าบังโมเดลและดูเหมือนเส้น debug
-            # ตอนนี้: แสดงเฉพาะก้อนที่อยู่ในวิถีชน เป็นมุมกรอบล็อกเป้าแบบ Sci-Fi (ไม่ทับตัวอุกกาบาต)
-            if in_danger:
-                var fl := 0.55 + 0.35 * sin(tt * 2.5)
-                _draw_lock_brackets(sp, ring_r * 1.25, Color(1.0, 0.25, 0.15, fl))
-        else:
-            # Powerup: วงแหวนสีทองกะพริบ + label (แยกจากอุกกาบาต)
-            var fl    := 0.55 + 0.45 * sin(tt * 1.8)
-            var pcol  := Color(1.00, 0.82, 0.20, 0.60 + fl * 0.40)
-            draw_arc(sp, ring_r, 0.0, TAU, 32, pcol, 3.0)
-            draw_arc(sp, ring_r * 1.30, 0.0, TAU, 24,
-                Color(1.00, 0.82, 0.20, fl * 0.45), 1.6)
-            # Item label
-            var lbl := _item_label(mtype)
-            var hw  := 80.0
-            draw_string(font, sp + Vector2(-hw, ring_r + 22.0), lbl,
-                HORIZONTAL_ALIGNMENT_CENTER, hw * 2.0, 20, pcol)
-
-# ═══════════════════════════════════════════════════════════════
 #  BOOST PANEL  —  ปุ่มปกติ btn_*_idle.png ทับปุ่มเรืองแสงในภาพห้องนักบิน
 #  Position from ship_layout "boost" Rect2
 # ═══════════════════════════════════════════════════════════════
@@ -694,10 +601,3 @@ func _draw_rounded_rect_outline(rect: Rect2, radius: float, col: Color, width: f
     draw_arc(Vector2(rect.position.x + r, rect.end.y - r),      r, PI*0.5,  PI,      segs, col, width)  # BL
     draw_arc(Vector2(rect.end.x - r,      rect.end.y - r),      r, 0.0,     PI*0.5,  segs, col, width)  # BR
 
-func _item_label(t: String) -> String:
-    match t:
-        "quiz":   return "❓ คำถาม"
-        "shield": return "🛡 โล่ป้องกัน"
-        "energy": return "⚡ พลังบูสต์"
-        "score":  return "🪙 เหรียญ"
-    return ""
