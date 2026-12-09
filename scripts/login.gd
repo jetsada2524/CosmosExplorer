@@ -249,14 +249,12 @@ func _setup_virtual_keyboard() -> void:
 
     # กดช่อง name_input → เปิด keyboard
     name_input.focus_entered.connect(func() -> void:
-        if not _vskbt.is_open():
-            _vskbt.show_for(name_input)
+        _vskbt.show_for(name_input)   # เปิดอยู่แล้วก็ย้ายเป้าหมายมาที่ช่องนี้ (กันพิมพ์รหัสผ่านลงช่องชื่อ)
     )
 
     # กดช่อง admin password → เปิด keyboard
     admin_password_input.focus_entered.connect(func() -> void:
-        if not _vskbt.is_open():
-            _vskbt.show_for(admin_password_input)
+        _vskbt.show_for(admin_password_input)   # เปิดอยู่แล้วก็ย้ายเป้าหมายมาที่ช่องนี้ (กันพิมพ์รหัสผ่านลงช่องชื่อ)
     )
 
 func _on_vskbt_enter(_text: String) -> void:

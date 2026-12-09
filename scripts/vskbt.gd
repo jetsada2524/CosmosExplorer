@@ -388,6 +388,14 @@ func _rebuild_keys() -> void:
     _style_key(clear_btn, true)
     row4.add_child(clear_btn)
 
+    # "@" จำเป็นสำหรับรหัสผ่าน admin — ห้ามเอาออก
+    var at_btn := Button.new()
+    at_btn.text = "@"
+    at_btn.custom_minimum_size = Vector2(96, _kh)
+    at_btn.pressed.connect(func(): _type_char("@"))
+    _style_key(at_btn, true)
+    row4.add_child(at_btn)
+
     var space := Button.new()
     space.text = "space"
     space.custom_minimum_size = Vector2(320, _kh)
