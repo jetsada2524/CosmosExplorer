@@ -1,8 +1,16 @@
-# Cosmos Explorer — Educational Space Game
-## Godot 4.4.1 | Touch Screen 16:9 | Windows
+# เกมขับยานอวกาศหลบอุกกาบาต (Cosmos Explorer) — Educational Space Game
+## Godot 4.7 | Touch Screen 16:9 | Windows (offline) + Web
+
+> **เอกสารหลัก:** คู่มือการใช้งาน Staff/Engineer → [`docs/MANUAL.md`](docs/MANUAL.md) ·
+> คู่มือเจ้าหน้าที่ฉบับย่อ → [`docs/STAFF_MANUAL.md`](docs/STAFF_MANUAL.md) ·
+> ติดตั้งตู้ Windows → [`docs/INSTALL_KIOSK.md`](docs/INSTALL_KIOSK.md) ·
+> ออกแบบเกม → [`docs/CosmosExplorer_GameDesign.md`](docs/CosmosExplorer_GameDesign.md)
+>
+> เนื้อหาด้านล่างเป็นบันทึกเดิมของโปรเจกต์ (อาจไม่ตรงกับเวอร์ชันปัจจุบัน — ยึดตาม docs/MANUAL.md)
+
 
 ### วิธีติดตั้ง
-1. เปิด Godot 4.4.1 → Import → เลือก project.godot
+1. เปิด Godot 4.7 → Import → เลือก project.godot
 2. รอ import เสร็จ → กด Play (F5)
 
 ### โครงสร้างไฟล์
