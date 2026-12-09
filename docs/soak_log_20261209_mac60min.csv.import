@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cryjtr52lus0d"
+
+[deps]
+
+files=["res://docs/soak_log_20261209_mac60min.rounds.translation", "res://docs/soak_log_20261209_mac60min.fps.translation", "res://docs/soak_log_20261209_mac60min.static.translation", "res://docs/soak_log_20261209_mac60min.video.translation", "res://docs/soak_log_20261209_mac60min.objects.translation", "res://docs/soak_log_20261209_mac60min.nodes.translation", "res://docs/soak_log_20261209_mac60min.orphan.translation", "res://docs/soak_log_20261209_mac60min.resources.translation"]
+
+source_file="res://docs/soak_log_20261209_mac60min.csv"
+dest_files=["res://docs/soak_log_20261209_mac60min.rounds.translation", "res://docs/soak_log_20261209_mac60min.fps.translation", "res://docs/soak_log_20261209_mac60min.static.translation", "res://docs/soak_log_20261209_mac60min.video.translation", "res://docs/soak_log_20261209_mac60min.objects.translation", "res://docs/soak_log_20261209_mac60min.nodes.translation", "res://docs/soak_log_20261209_mac60min.orphan.translation", "res://docs/soak_log_20261209_mac60min.resources.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

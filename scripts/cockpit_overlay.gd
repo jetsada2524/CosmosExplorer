@@ -600,4 +600,3 @@ func _draw_rounded_rect_outline(rect: Rect2, radius: float, col: Color, width: f
     draw_arc(Vector2(rect.end.x - r,      rect.position.y + r), r, -PI*0.5, 0.0,     segs, col, width)  # TR
     draw_arc(Vector2(rect.position.x + r, rect.end.y - r),      r, PI*0.5,  PI,      segs, col, width)  # BL
     draw_arc(Vector2(rect.end.x - r,      rect.end.y - r),      r, 0.0,     PI*0.5,  segs, col, width)  # BR
-
