@@ -44,18 +44,18 @@ const WAVE_COUNT_MAX    :=  2
 # แต่ละแถวมี 1–2 "แท่ง" (bar) = อุกกาบาตหลายก้อนเรียงเป็นกำแพงแนวนอน
 # ทุกแถวรับประกันว่ามี "ทางรอด" (safe corridor) ที่เลี้ยวไปทันเสมอ
 const LANE_HALF          := 8.0     # = STEER_RANGE (ขอบซ้าย/ขวาสุดที่ยานไปได้)
-const ROW_GAP_EASY       := 48.0    # ระยะห่างแถว (difficulty 1) — ห่างขึ้น 2 เท่า = spawn น้อยลงครึ่งหนึ่ง
-const ROW_GAP_HARD       := 28.0    # ระยะห่างแถว (difficulty 5)
-const SAFE_HALF_EASY     := 1.70    # ครึ่งความกว้างทางรอด (easy)
-const SAFE_HALF_HARD     := 1.20    # ครึ่งความกว้างทางรอด (hard)
+const ROW_GAP_EASY       := 58.0    # ระยะห่างแถว (difficulty 1) — ห่างขึ้น 2 เท่า = spawn น้อยลงครึ่งหนึ่ง
+const ROW_GAP_HARD       := 38.0    # ระยะห่างแถว (difficulty 5)
+const SAFE_HALF_EASY     := 2.50    # ครึ่งความกว้างทางรอด (easy)
+const SAFE_HALF_HARD     := 1.90    # ครึ่งความกว้างทางรอด (hard)
 const BAR_W_MIN_EASY     := 0.20    # ความกว้าง bar เป็นสัดส่วนของเลน
-const BAR_W_MAX_EASY     := 0.35
+const BAR_W_MAX_EASY     := 0.30
 const BAR_W_MIN_HARD     := 0.25
-const BAR_W_MAX_HARD     := 0.48
+const BAR_W_MAX_HARD     := 0.40
 const BAR_W_SHORT        := 0.15    # bar สั้น (ใช้ในแถวคู่)
-const DOUBLE_CHANCE_EASY := 0.20    # โอกาสแถวที่มี 2 bar
-const DOUBLE_CHANCE_HARD := 0.45
-const BAR_STEP           := 1.10    # ระยะห่างก้อนใน bar
+const DOUBLE_CHANCE_EASY := 0.15    # โอกาสแถวที่มี 2 bar
+const DOUBLE_CHANCE_HARD := 0.35
+const BAR_STEP           := 1.40    # ระยะห่างก้อนใน bar
 const BAR_Y              := 1.2     # = CAM_Y → อยู่บนเส้นขอบฟ้า กลางช่องมองพอดี
 const BAR_DEPTH          := 1.0     # ความหนา hitbox ตามแกน Z
 const SHIP_HALF_W        := 0.70    # ครึ่งความกว้าง hitbox ยาน
@@ -80,18 +80,18 @@ const OBSTACLE_DAMAGE: Dictionary = {
 }
 const DEBRIS_CHANCE_EASY  := 0.25    # โอกาสที่ bar เป็นเศษยาน (ที่เหลือเป็นดาวเคราะห์น้อย)
 const DEBRIS_CHANCE_HARD  := 0.45
-const DUST_CHANCE_EASY    := 0.15    # โอกาสมีฝุ่นดาวบนทางรอดต่อแถว
-const DUST_CHANCE_HARD    := 0.30
-const MOVER_INTERVAL_EASY := 11.0    # ช่วงห่างอุกกาบาต/ดาวหางพุ่งเข้าหา (วินาที)
-const MOVER_INTERVAL_HARD := 4.5
+const DUST_CHANCE_EASY    := 0.10    # โอกาสมีฝุ่นดาวบนทางรอดต่อแถว
+const DUST_CHANCE_HARD    := 0.20
+const MOVER_INTERVAL_EASY := 16.0    # ช่วงห่างอุกกาบาต/ดาวหางพุ่งเข้าหา (วินาที)
+const MOVER_INTERVAL_HARD := 8.0
 const COMET_CHANCE_EASY   := 0.25    # ที่เหลือเป็นอุกกาบาต
 const COMET_CHANCE_HARD   := 0.50
 const METEOR_SPEED_MIN    := 20.0    # ความเร็วพุ่งเข้าหา (เพิ่มจากความเร็วยาน)
 const METEOR_SPEED_MAX    := 28.0
 const COMET_SPEED_MIN     := 14.0
 const COMET_SPEED_MAX     := 20.0
-const COMET_DRIFT_MIN     := 3.0     # ความเร็วเฉียงข้ามเลน
-const COMET_DRIFT_MAX     := 5.0
+const COMET_DRIFT_MIN     := 1.2     # ความเร็วเฉียงข้ามเลน
+const COMET_DRIFT_MAX     := 2.2
 const MOVER_HIT_R         := 1.5     # รัศมีชนของอุกกาบาต/ดาวหาง (แกน X)
 const DUST_HAZE_HOLD      := 1.5     # ฝุ่นบังเต็มที่กี่วินาที แล้วค่อยจางใน DUST_HAZE_FADE
 const DUST_HAZE_FADE      := 2.0
@@ -685,9 +685,9 @@ var _soft_dot: GradientTexture2D = null
 # สนามหินประกอบฉาก (แบบ storyboard หน้า 1) — หินหลายขนาดลอยหมุนอยู่นอกเลนบิน
 # มองเห็นผ่านหน้าต่างหลักและหน้าต่างข้าง ไม่มีการชน; ก้อนที่ผ่านหลังยานแล้วย้ายไปข้างหน้าใหม่
 # ────────────────────────────────────────────────────────────────
-const DECO_COUNT := 34
-const DECO_NEAR  := 12.0     # ระยะด้านข้างขั้นต่ำจากกลางเลน (เลนกว้าง ±8)
-const DECO_FAR   := 46.0
+const DECO_COUNT := 18
+const DECO_NEAR  := 16.0     # ระยะด้านข้างขั้นต่ำจากกลางเลน (เลนกว้าง ±8)
+const DECO_FAR   := 55.0
 const DECO_DEPTH := 170.0
 var _deco_root: Node3D = null
 var _deco_rocks: Array[Node3D] = []
@@ -844,13 +844,46 @@ func _tick_spawn(delta: float) -> void:
     _mover_timer -= delta
     if _mover_timer <= 0.0:
         var d := _row_diff()
+        var is_comet := randf() < lerpf(COMET_CHANCE_EASY, COMET_CHANCE_HARD, d)
+        var vz := (COMET_SPEED_MIN + COMET_SPEED_MAX) * 0.5 if is_comet else (METEOR_SPEED_MIN + METEOR_SPEED_MAX) * 0.5
+        if not _mover_window_clear(vz):
+            _mover_timer = 0.1   # จะชนพร้อมแถวหิน → รอแล้วลองใหม่ (ไม่ให้ขวางช่องทางรอด)
+            return
         _mover_timer = lerpf(MOVER_INTERVAL_EASY, MOVER_INTERVAL_HARD, d) * randf_range(0.8, 1.2)
-        if randf() < lerpf(COMET_CHANCE_EASY, COMET_CHANCE_HARD, d):
+        if is_comet:
             _spawn_comet_obstacle()
         else:
             _spawn_meteor_obstacle()
 
 # ความยาก 0..1 = difficulty ของดาว + ความคืบหน้าของภารกิจ
+# อุกกาบาต/ดาวหางที่ปล่อยตอนนี้จะมาถึงยานเมื่อไร — ต้องห่างจากเวลาที่แถวหิน/ของอื่นผ่านยาน
+# อย่างน้อย clear วินาที (สูงสุด MOVER_CLEAR_SEC; ดาวยากที่แถวถี่ = ~40% ของช่วงห่างแถว
+# → มาถึงตรงกลางระหว่างสองแถวพอดี) ผู้เล่นจึงหลบได้ทีละอย่างเสมอ
+const MOVER_CLEAR_SEC := 1.6
+func _mover_window_clear(mover_vz: float) -> bool:
+    var spd := maxf(0.1, _fly_speed())
+    var t_arrive := SPAWN_AHEAD / (spd + mover_vz)
+    var row_dt := lerpf(ROW_GAP_EASY, ROW_GAP_HARD, _row_diff()) / spd
+    var clear := minf(MOVER_CLEAR_SEC, row_dt * 0.4)
+    var cz := camera.position.z
+    for m in _active_meteors:
+        if not is_instance_valid(m) or m.get_meta("hit", false):
+            continue
+        var rel := cz - m.position.z          # ระยะข้างหน้ายาน
+        if rel < -2.0:
+            continue
+        var t_pass: float
+        if m.has_meta("vel"):
+            t_pass = rel / (spd + (m.get_meta("vel") as Vector3).z)
+        else:
+            t_pass = rel / spd
+        if absf(t_pass - t_arrive) < clear:
+            return false
+    # แถวถัดไปที่ยังไม่ได้สร้าง
+    if absf((cz - _next_row_z) / spd - t_arrive) < clear:
+        return false
+    return true
+
 func _row_diff() -> float:
     return clampf(_diff_frac() * 0.75 + GameManager.journey_progress * 0.25, 0.0, 1.0)
 
@@ -926,7 +959,7 @@ func _spawn_bar(center_x: float, width: float, z: float) -> void:
         var rock := _make_meteor(false)
         if rock == null:
             continue
-        rock.scale    = Vector3.ONE * randf_range(1.05, 1.40)
+        rock.scale    = Vector3.ONE * randf_range(0.85, 1.05)
         rock.position = Vector3(-width * 0.5 + step * (i + 0.5) + randf_range(-0.12, 0.12),
                                 randf_range(-0.25, 0.25),
                                 randf_range(-0.30, 0.30))
