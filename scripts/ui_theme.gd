@@ -217,6 +217,28 @@ static func apply_cosmos_bg(scene_root: Node) -> void:
 # ขอบกรอบในภาพย่อ: ซ้าย/ขวา 19, บน 24 (รวมแท็บกลางบน), ล่าง 19 px → ยืดแบบ 9-slice ได้ทุกขนาด
 const PLANET_CARD_TEX := "res://assets/ui/planet_card_frame_small.png"
 
+# หน้าต่างยืนยัน (ConfirmationDialog) ขนาดใหญ่ กดง่ายบนจอสัมผัส
+func style_confirm_dialog(dlg: ConfirmationDialog) -> void:
+    dlg.get_label().add_theme_font_size_override("font_size", 30)
+    dlg.get_label().horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    dlg.add_theme_font_size_override("title_font_size", 28)
+    dlg.get_label().vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    style_button(dlg.get_ok_button(), C_ACCENT_CORAL, C_TEXT_WHITE, BTN_RADIUS)
+    style_button(dlg.get_cancel_button(), Color(0.30, 0.32, 0.45), C_TEXT_WHITE, BTN_RADIUS)
+    for b: Button in [dlg.get_ok_button(), dlg.get_cancel_button()]:
+        b.add_theme_font_size_override("font_size", 30)
+        # ปุ่มในกล่องโต้ตอบไม่ใช้ custom_minimum_size → ขยายด้วยระยะขอบใน stylebox แทน
+        for st in ["normal", "hover", "pressed", "focus"]:
+            var sb := b.get_theme_stylebox(st)
+            if sb:
+                sb = sb.duplicate()
+                sb.content_margin_left = 56
+                sb.content_margin_right = 56
+                sb.content_margin_top = 12
+                sb.content_margin_bottom = 12
+                b.add_theme_stylebox_override(st, sb)
+    dlg.min_size = Vector2i(680, 300)
+
 func planet_card_style() -> StyleBox:
     var tex := load(PLANET_CARD_TEX) as Texture2D
     if tex == null:

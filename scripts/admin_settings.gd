@@ -85,6 +85,13 @@ func _build_ui() -> void:
     _status_lbl.text = "สำรองอัตโนมัติรายวันที่: " + ProjectSettings.globalize_path(LeaderboardManager.BACKUP_DIR)
     content.add_child(_status_lbl)
 
+    # ── รายชื่อในตารางอันดับ — ลบรายชื่อไม่เหมาะสมได้ทันที ──────────
+    _add_section_header(content, "📋 ตารางอันดับ (กด ✕ เพื่อลบรายชื่อ)")
+    _lb_list = VBoxContainer.new()
+    _lb_list.add_theme_constant_override("separation", 6)
+    content.add_child(_lb_list)
+    _refresh_lb_list()
+
     # ── 6.1 เวลาในการเล่นแต่ละดวงดาว ───────────────────────────
     _add_section_header(content, "🪐 เวลาในการเล่นแต่ละดวงดาว (วินาที)")
     for p in PlanetData.planets:
@@ -159,6 +166,62 @@ func _build_ui() -> void:
     btn_row.add_child(close_btn)
 
 var _status_lbl: Label = null
+var _lb_list: VBoxContainer = null
+
+# แสดงรายชื่อทั้งหมดในตารางอันดับ (สูงสุด 20) พร้อมปุ่มลบทีละรายการ
+func _refresh_lb_list() -> void:
+    for c in _lb_list.get_children():
+        c.queue_free()
+    if LeaderboardManager.entries.is_empty():
+        var empty := Label.new()
+        empty.text = "ยังไม่มีคะแนนในตาราง"
+        empty.add_theme_font_size_override("font_size", UITheme.FONT_SMALL)
+        empty.add_theme_color_override("font_color", UITheme.C_TEXT_LIGHT)
+        _lb_list.add_child(empty)
+        return
+    for i in LeaderboardManager.entries.size():
+        var e: Dictionary = LeaderboardManager.entries[i]
+        var row := HBoxContainer.new()
+        row.add_theme_constant_override("separation", 12)
+        var rank := Label.new()
+        rank.text = "#%d" % (i + 1)
+        rank.custom_minimum_size = Vector2(60, 0)
+        var name_lbl := Label.new()
+        name_lbl.text = "%s  ·  %s" % [e.get("name", "?"), e.get("planet", "?")]
+        name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        name_lbl.clip_text = true
+        name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+        var score := Label.new()
+        score.text = str(int(e.get("score", 0)))
+        score.custom_minimum_size = Vector2(110, 0)
+        score.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        for l: Label in [rank, name_lbl, score]:
+            l.add_theme_font_size_override("font_size", UITheme.FONT_SMALL)
+            l.add_theme_color_override("font_color", UITheme.C_TEXT_LIGHT)
+            row.add_child(l)
+        var del := Button.new()
+        del.text = "✕"
+        del.custom_minimum_size = Vector2(56, 48)
+        UITheme.style_button(del, UITheme.C_ACCENT_CORAL, UITheme.C_TEXT_WHITE, UITheme.BTN_RADIUS)
+        del.pressed.connect(_confirm_remove_entry.bind(e))
+        row.add_child(del)
+        _lb_list.add_child(row)
+
+func _confirm_remove_entry(entry: Dictionary) -> void:
+    SoundManager.play_sfx("btn_click")
+    var dlg := ConfirmationDialog.new()
+    dlg.title = "ยืนยันลบรายชื่อ"
+    dlg.dialog_text = "ลบ \"%s\" (%d คะแนน) ออกจากตารางอันดับ?" % [entry.get("name", "?"), int(entry.get("score", 0))]
+    dlg.ok_button_text = "ลบ"
+    dlg.cancel_button_text = "ยกเลิก"
+    dlg.process_mode = Node.PROCESS_MODE_ALWAYS
+    UITheme.style_confirm_dialog(dlg)
+    dlg.confirmed.connect(func():
+        LeaderboardManager.remove_entry(entry)
+        _status_lbl.text = "✅ ลบ \"%s\" แล้ว" % entry.get("name", "?")
+        _refresh_lb_list())
+    add_child(dlg)
+    dlg.popup_centered()
 
 func _add_option_row(parent: VBoxContainer, label_text: String,
         items: Array[String], selected: int) -> OptionButton:
@@ -217,6 +280,7 @@ func _on_import_pressed() -> void:
     dlg.file_selected.connect(func(path: String):
         if LeaderboardManager.import_json(FileAccess.get_file_as_string(path)):
             _status_lbl.text = "✅ Import แล้ว (%d รายการ)" % LeaderboardManager.entries.size()
+            _refresh_lb_list()
         else:
             _status_lbl.text = "❌ ไฟล์ไม่ถูกต้อง — ข้อมูลเดิมไม่ถูกแก้ไข")
     dlg.popup_centered_ratio(0.7)
@@ -293,6 +357,7 @@ func _on_quit_pressed() -> void:
     dlg.dialog_text = "ปิดเกมและออกสู่ Windows?"
     dlg.ok_button_text = "ปิดโปรแกรม"
     dlg.cancel_button_text = "ยกเลิก"
+    UITheme.style_confirm_dialog(dlg)
     dlg.process_mode = Node.PROCESS_MODE_ALWAYS
     dlg.confirmed.connect(GameManager.quit_by_staff)
     add_child(dlg)

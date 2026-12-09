@@ -366,6 +366,7 @@ func _confirm_remove(entry: Dictionary) -> void:
         entry.get("name", "?"), _fmt_score(int(entry.get("score", 0)))]
     dialog.ok_button_text     = "ลบ"
     dialog.cancel_button_text = "ยกเลิก"
+    UITheme.style_confirm_dialog(dialog)
     dialog.confirmed.connect(func():
         LeaderboardManager.remove_entry(entry)
         _populate_list()
