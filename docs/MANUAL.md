@@ -202,6 +202,7 @@ CosmosExplorer.exe -- --soak --soak-interval=600 --soak-planet=moon
 | SoakTest | `soak_test.gd` | ทดสอบเปิดต่อเนื่อง (ทำงานเมื่อมี `--soak` เท่านั้น) |
 
 **ฉากเล่นหลัก:**
+- `asteroid_factory.gd` — สร้างอุกกาบาตแบบ procedural (รูปทรง 10 แบบ + shader หิน triplanar, ย้อมสี/เรืองแสงตามโซน)
 - `cockpit_3d.gd` — โลก 3D: บิน เลี้ยว บูสต์ สร้างแถวอุปสรรค (ทุกแถวมีทางรอด) อุปสรรค 5 ชนิด (`OBSTACLE_DAMAGE`, ค่าคงที่ `*_EASY/*_HARD`) ไอเทม กล่องคำถาม ฉากหลัง
 - `cockpit_overlay.gd` — เกจ HP/BOOST, ไอคอนโล่, ปุ่มสถานะปกติ, กรอบเตือนอุปสรรค
 - `hud.gd` — แถบบน (เวลา ระยะทาง คะแนน) และพื้นที่รับการแตะของปุ่ม (ตาม `ship_layout.gd`)

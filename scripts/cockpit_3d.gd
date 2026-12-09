@@ -26,7 +26,6 @@ const ZONE_MID_MIN     :=  0.4    # ใกล้ระดับกล้อง (
 const ZONE_MID_MAX     :=  2.0
 const FPS_PITCH_DEG    := -18.0   # ก้มกล้อง → เส้นขอบฟ้าอยู่กลางช่องมอง (~30% จากบนจอ) ไม่ถูก dashboard บัง
 
-const PREPOPULATE_COUNT  :=  0    # no pre-spawn — start with clear space
 
 # ── Spawn intervals (difficulty-scaled) ──────────────────────────
 # ถี่ขึ้นเพื่อให้มีหลายแถวข้างหน้า → เกิด pattern หลบแบบ weaving
@@ -197,7 +196,6 @@ var _path_x:        float = 0.0            # กลางทางรอดข�
 var _prev_cam_z:    float = 0.0            # กันทะลุ hitbox ตอน fps ต่ำ
 
 var _active_meteors: Array[Node3D] = []
-var _glb:      PackedScene = null
 var _ship_glb: PackedScene = null
 var _powerup_packed: Dictionary = {}   # model_id → PackedScene
 
@@ -274,7 +272,7 @@ var _mat_spc_nozzle_r: StandardMaterial3D = null
 
 # ── Ready ──────────────────────────────────────────────────────────
 func _ready() -> void:
-    _glb      = load("res://assets/models/meteorites.glb")
+    # อุกกาบาตสร้างแบบ procedural (AsteroidFactory) — ไม่ใช้ meteorites.glb แล้ว (texture เรียบ ดูเป็นดินน้ำมัน)
     # เลือกโมเดลยานตาม avatar (0=Rocket, 1=UFO, 2=Special)
     var _avatar := GameManager.player_avatar
     _is_ufo     = (_avatar == 1)
@@ -304,10 +302,10 @@ func _ready() -> void:
     _apply_camera_mode()
     _setup_nebula_sky()
     _setup_starfield()
+    _setup_deco_field()
     _setup_bg_planets()
     _build_route()
     _update_route(0.0)
-    _prepopulate_asteroids()
     _setup_dust_haze()
 
 # ────────────────────────────────────────────────────────────────
@@ -648,6 +646,7 @@ func _process(delta: float) -> void:
     _update_zone(delta)
     _update_route(delta)
     _tick_bg_comets(delta)
+    _update_deco_field(delta)
     _update_dust_haze(delta)
 
 # ────────────────────────────────────────────────────────────────
@@ -681,6 +680,44 @@ func _tick_bg_comets(delta: float) -> void:
         node.position = camera.position + (c["rel"] as Vector3)
 
 var _soft_dot: GradientTexture2D = null
+
+# ────────────────────────────────────────────────────────────────
+# สนามหินประกอบฉาก (แบบ storyboard หน้า 1) — หินหลายขนาดลอยหมุนอยู่นอกเลนบิน
+# มองเห็นผ่านหน้าต่างหลักและหน้าต่างข้าง ไม่มีการชน; ก้อนที่ผ่านหลังยานแล้วย้ายไปข้างหน้าใหม่
+# ────────────────────────────────────────────────────────────────
+const DECO_COUNT := 34
+const DECO_NEAR  := 12.0     # ระยะด้านข้างขั้นต่ำจากกลางเลน (เลนกว้าง ±8)
+const DECO_FAR   := 46.0
+const DECO_DEPTH := 170.0
+var _deco_root: Node3D = null
+var _deco_rocks: Array[Node3D] = []
+
+func _setup_deco_field() -> void:
+    _deco_root = Node3D.new()
+    _deco_root.name = "DecoAsteroids"
+    add_child(_deco_root)
+    for i in DECO_COUNT:
+        var r := randf_range(0.6, 1.6)
+        if randf() < 0.2:
+            r = randf_range(2.2, 3.6)          # ก้อนใหญ่บางก้อน
+        var rock := AsteroidFactory.make(r, _rock_material())
+        _deco_root.add_child(rock)
+        _deco_rocks.append(rock)
+        _place_deco(rock, camera.position.z - randf_range(10.0, DECO_DEPTH))
+
+func _place_deco(rock: Node3D, z: float) -> void:
+    var side := -1.0 if randf() < 0.5 else 1.0
+    rock.position = Vector3(side * randf_range(DECO_NEAR, DECO_FAR), randf_range(-7.0, 13.0), z)
+
+func _update_deco_field(delta: float) -> void:
+    if _deco_root == null:
+        return
+    var cz := camera.position.z
+    for rock in _deco_rocks:
+        var mi := rock.get_child(0) as Node3D
+        mi.rotation += (rock.get_meta("spin") as Vector3) * delta * 0.6
+        if rock.position.z > cz + 12.0:
+            _place_deco(rock, cz - DECO_DEPTH - randf_range(0.0, 30.0))
 
 # จุดกลมขอบนุ่ม (ไล่โปร่งจากกลางออกขอบ) สำหรับ particle หางดาวหาง
 func _soft_dot_tex() -> GradientTexture2D:
@@ -881,8 +918,6 @@ func _place_bar_in(free: Vector2, w: float, z: float) -> void:
 
 # ── Bar = parent node + อุกกาบาต Medium หลายก้อนเรียงแนวนอน ─────
 func _spawn_bar(center_x: float, width: float, z: float) -> void:
-    if _glb == null:
-        return
     var bar := Node3D.new()
     bar.position = Vector3(center_x, BAR_Y, z)
     var n := maxi(1, int(ceil(width / BAR_STEP)))
@@ -898,6 +933,7 @@ func _spawn_bar(center_x: float, width: float, z: float) -> void:
         bar.add_child(rock)
     bar.set_meta("type",   "threat")
     bar.set_meta("kind",   "asteroid")
+    bar.set_meta("spin_children", true)
     bar.set_meta("hit",    false)
     bar.set_meta("zone",   "middle")
     bar.set_meta("half_w", width * 0.5)
@@ -914,7 +950,7 @@ func _debris_material(i: int) -> StandardMaterial3D:
     if _debris_mats.is_empty():
         var defs := [
             [Color(0.62, 0.68, 0.76), 0.85, 0.40],   # โลหะเทาอมฟ้า
-            [Color(0.80, 0.82, 0.86), 0.70, 0.35],   # แผ่นเกราะขาว
+            [Color(0.55, 0.57, 0.62), 0.60, 0.45],   # แผ่นเกราะเทาอ่อน
             [Color(0.72, 0.38, 0.18), 0.30, 0.80],   # สนิม
             [Color(0.85, 0.22, 0.15), 0.10, 0.60],   # สายไฟแดง
             [Color(0.12, 0.13, 0.16), 0.20, 0.70],   # สายไฟดำ
@@ -1002,7 +1038,6 @@ func _spawn_debris_bar(center_x: float, width: float, z: float) -> void:
 # อุกกาบาต (Meteor) — ก้อนลุกเป็นไฟ พุ่งตรงเข้าหาตำแหน่งยานเร็วมาก
 # ดาวหาง (Comet)   — หัวน้ำแข็ง หางยาวสีฟ้า พุ่งเฉียงข้ามเลน
 # ────────────────────────────────────────────────────────────────
-var _meteor_fire_mat: StandardMaterial3D = null
 var _comet_ice_mat:   StandardMaterial3D = null
 
 func _make_trail(col_start: Color, col_end: Color, amount: int, life: float, size: float, additive: bool = true) -> CPUParticles3D:
@@ -1041,22 +1076,19 @@ func _make_trail(col_start: Color, col_end: Color, amount: int, life: float, siz
     return tr
 
 func _spawn_meteor_obstacle() -> void:
-    var rock := _make_meteor(false)
-    if rock == null:
-        return
-    if _meteor_fire_mat == null:
-        _meteor_fire_mat = StandardMaterial3D.new()
-        _meteor_fire_mat.albedo_color = Color(0.35, 0.10, 0.04)
-        _meteor_fire_mat.emission_enabled = true
-        _meteor_fire_mat.emission = Color(1.0, 0.42, 0.08)
-        _meteor_fire_mat.emission_energy_multiplier = 2.2
-        _meteor_fire_mat.roughness = 0.8
-    for mi in rock.find_children("*", "MeshInstance3D", true, false):
-        (mi as MeshInstance3D).material_override = _meteor_fire_mat
-    rock.scale = Vector3.ONE * 1.25
+    # หินร้อนลุกไฟ: พื้นผิวหินจริง เรืองแสงส้มตามร่อง + แสงส้มส่องรอบตัว + หางไฟ
+    var rock := AsteroidFactory.make(0.8, AsteroidFactory.material(Color(0.45, 0.36, 0.33), 1.6))
     var root := Node3D.new()
+    root.set_meta("spin_children", true)
     root.add_child(rock)
-    root.add_child(_make_trail(Color(1.0, 0.50, 0.12, 0.55), Color(0.55, 0.10, 0.02, 0.0), 70, 0.8, 1.3))
+    var glow := OmniLight3D.new()
+    glow.light_color = Color(1.0, 0.55, 0.18)
+    glow.light_energy = 1.2
+    glow.omni_range = 5.0
+    glow.position = Vector3(0.0, 0.0, -1.6)   # อยู่ด้านหน้าก้อน (ทิศที่พุ่ง) ส่องหินรอบ ๆ ไม่ใช่ตัวเองจนจ้า
+    root.add_child(glow)
+    root.add_child(_make_trail(Color(1.0, 0.55, 0.15, 0.40), Color(0.60, 0.12, 0.02, 0.0), 60, 0.7, 1.1))
+    root.add_child(_make_trail(Color(0.35, 0.30, 0.30, 0.35), Color(0.20, 0.18, 0.18, 0.0), 30, 1.4, 1.4, false))  # ควันหลังไฟ
     # เล็งตำแหน่งยานตอนเกิด → ต้องเลี้ยวหลบ (เลี้ยวพ้นได้ทันใน ~0.3 วิ มีเวลาเห็นราว 2 วิ)
     var x := clampf(camera.position.x + randf_range(-0.6, 0.6), -LANE_HALF, LANE_HALF)
     root.position = Vector3(x, BAR_Y, camera.position.z - SPAWN_AHEAD)
@@ -1064,26 +1096,26 @@ func _spawn_meteor_obstacle() -> void:
 
 func _spawn_comet_obstacle() -> void:
     if _comet_ice_mat == null:
+        # โคม่า: แผ่นแสงฟ้านุ่ม ๆ หันหากล้องเสมอ
         _comet_ice_mat = StandardMaterial3D.new()
-        _comet_ice_mat.albedo_color = Color(0.62, 0.86, 1.0)
-        _comet_ice_mat.emission_enabled = true
-        _comet_ice_mat.emission = Color(0.30, 0.65, 1.0)
-        _comet_ice_mat.emission_energy_multiplier = 0.8
-        _comet_ice_mat.roughness = 0.15
-        _comet_ice_mat.metallic = 0.2
-        _comet_ice_mat.rim_enabled = true
-        _comet_ice_mat.rim = 1.0
-    var head := MeshInstance3D.new()
-    var sm := SphereMesh.new()
-    sm.radius = 0.75
-    sm.height = 1.4
-    sm.radial_segments = 14
-    sm.rings = 7
-    head.mesh = sm
-    head.material_override = _comet_ice_mat
+        _comet_ice_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        _comet_ice_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        _comet_ice_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+        _comet_ice_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+        _comet_ice_mat.albedo_color = Color(0.45, 0.75, 1.0, 0.55)
+        _comet_ice_mat.albedo_texture = _soft_dot_tex()
+    # นิวเคลียสหินน้ำแข็ง (พื้นผิวจริง) + โคม่าเรืองแสงรอบหัว
+    var head := AsteroidFactory.make(0.6, AsteroidFactory.material(Color(0.80, 0.90, 1.00), 0.8, 0.1, 0.5, Color(0.35, 0.70, 1.0)))
     var root := Node3D.new()
+    root.set_meta("spin_children", true)
     root.add_child(head)
-    root.add_child(_make_trail(Color(0.55, 0.85, 1.0, 0.75), Color(0.20, 0.45, 1.0, 0.0), 160, 1.8, 1.0, false))
+    var coma := MeshInstance3D.new()
+    var cq := QuadMesh.new()
+    cq.size = Vector2(3.2, 3.2)
+    coma.mesh = cq
+    coma.material_override = _comet_ice_mat
+    root.add_child(coma)
+    root.add_child(_make_trail(Color(0.60, 0.88, 1.0, 0.30), Color(0.20, 0.45, 1.0, 0.0), 420, 1.6, 0.75, false))
     # เกิดฝั่งหนึ่งของเลน แล้วเฉียงข้ามไปอีกฝั่ง
     var side := -1.0 if randf() < 0.5 else 1.0
     root.position = Vector3(side * randf_range(LANE_HALF * 0.4, LANE_HALF), BAR_Y,
@@ -1125,10 +1157,10 @@ func _spawn_dust_cloud(pos: Vector3, width: float) -> void:
     puffs.scale_amount_min = 2.0
     puffs.scale_amount_max = 3.4
     var g := Gradient.new()
-    g.set_color(0, Color(0.55, 0.28, 0.90, 0.0))
-    g.add_point(0.3, Color(0.50, 0.24, 0.85, 0.50))
-    g.add_point(0.7, Color(0.68, 0.32, 0.92, 0.45))
-    g.set_color(g.get_point_count() - 1, Color(0.42, 0.20, 0.80, 0.0))
+    g.set_color(0, Color(0.40, 0.18, 0.70, 0.0))
+    g.add_point(0.3, Color(0.38, 0.16, 0.66, 0.30))
+    g.add_point(0.7, Color(0.52, 0.22, 0.75, 0.26))
+    g.set_color(g.get_point_count() - 1, Color(0.30, 0.12, 0.60, 0.0))
     puffs.color_ramp = g
     var quad := QuadMesh.new()
     var pm := StandardMaterial3D.new()
@@ -1142,7 +1174,7 @@ func _spawn_dust_cloud(pos: Vector3, width: float) -> void:
     puffs.mesh = quad
     cloud.add_child(puffs)
     # ประกายดาวเล็ก ๆ ในเมฆ
-    var sparkle := _make_trail(Color(1.0, 0.95, 1.0, 1.0), Color(0.8, 0.6, 1.0, 0.0), 30, 1.5, 0.25)
+    var sparkle := _make_trail(Color(0.95, 0.85, 1.0, 0.8), Color(0.8, 0.6, 1.0, 0.0), 14, 1.5, 0.18)
     sparkle.local_coords = true
     sparkle.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
     sparkle.emission_box_extents = Vector3(width * 0.5, 0.8, 1.2)
@@ -1287,34 +1319,31 @@ func _spawn_meteor_at(spawn_pos: Vector3, zone: String, allow_small: bool) -> vo
 
 # สร้างอุกกาบาต 1 ก้อน (ยังไม่ add เข้า scene) — allow_large=false → Medium เท่านั้น
 func _make_meteor(allow_large: bool, allow_small: bool = false) -> Node3D:
-    if _glb == null:
-        return null
-    var root: Node3D = _glb.instantiate() as Node3D
-    var children := root.get_children()
-    if children.is_empty():
-        root.queue_free()
-        return null
-    var valid_children: Array = []
-    for ch in children:
-        var nm: String = (ch as Node).name
-        if ("Small" in nm and not allow_small) or ("Large" in nm and not allow_large):
-            continue
-        valid_children.append(ch)
-    if valid_children.is_empty():
-        valid_children = children
-    var pick_idx: int = children.find(valid_children[randi() % valid_children.size()])
-    for i in children.size():
-        children[i].visible = (i == pick_idx)
-    # ก้อนใน GLB วางเรียงห่างกันตามแกน X (0–19 หน่วย) → ย้ายก้อนที่เลือกมาไว้ตรงกลาง
-    (children[pick_idx] as Node3D).position = Vector3.ZERO
-    root.set_meta("large", "Large" in String(children[pick_idx].name))
-    root.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-    var mi := children[pick_idx] as MeshInstance3D
-    if mi and mi.mesh:
-        mi.set_surface_override_material(0, _meteor_material(mi))
-    for anim_node in root.find_children("*", "AnimationPlayer", true, false):
-        (anim_node as AnimationPlayer).stop()
+    var r := randf_range(0.48, 0.75)                     # ขนาดเท่าก้อน Medium เดิม
+    var roll := randf()
+    if allow_large and roll < 0.25:
+        r = randf_range(1.2, 1.8)
+    elif allow_small and roll > 0.8:
+        r = randf_range(0.22, 0.32)
+    var root := AsteroidFactory.make(r, _rock_material())
+    root.set_meta("large", r >= 1.2)
     return root
+
+# วัสดุหินตามโซนของเส้นทาง (ย้อมสี/เรืองแสงอ่อน ๆ ตามธีมโซน)
+const ROCK_VARIANT: Dictionary = {
+    "standard": [Color(1.00, 0.97, 0.94), 0.0, 0.05, 0.92],
+    "crystal":  [Color(0.86, 0.78, 1.00), 0.6, 0.25, 0.55],
+    "ice":      [Color(0.82, 0.92, 1.00), 0.3, 0.10, 0.45],
+    "volcanic": [Color(0.70, 0.55, 0.50), 1.4, 0.05, 0.95],
+    "metallic": [Color(0.92, 0.94, 1.00), 0.0, 0.65, 0.40],
+    "plasma":   [Color(0.80, 0.62, 0.95), 0.9, 0.20, 0.60],
+}
+
+func _rock_material() -> Material:
+    var v: String = _get_current_variant()
+    var d: Array = ROCK_VARIANT.get(v, ROCK_VARIANT["standard"])
+    var vd: Dictionary = VARIANT_MAT.get(v, VARIANT_MAT["standard"])
+    return AsteroidFactory.material(d[0], d[1], d[2], d[3], vd["ec"] as Color)
 
 # ── สร้าง powerup node จาก GLB จริง ─────────────────────────────────
 func _spawn_powerup_node(obs_type: String, model_id: String, spawn_pos: Vector3) -> void:
@@ -1709,78 +1738,6 @@ func _setup_nebula_sky() -> void:
     _env = env
 
 # ────────────────────────────────────────────────────────────────
-# PRE-POPULATE ASTEROID FIELD
-# ────────────────────────────────────────────────────────────────
-
-func _prepopulate_asteroids() -> void:
-    # Spread PREPOPULATE_COUNT asteroids at varying depths ahead
-    # so the field looks full immediately (not empty at game start)
-    if _glb == null:
-        return
-    for i in PREPOPULATE_COUNT:
-        # spread them from 15 to SPAWN_AHEAD units ahead
-        var depth_frac := float(i) / float(PREPOPULATE_COUNT)
-        var z_offset   := -15.0 - depth_frac * (SPAWN_AHEAD - 15.0)
-        var spawn_pos  := Vector3(
-            randf_range(-SPREAD_X, SPREAD_X),
-            randf_range(SPREAD_Y_MIN, SPREAD_Y_MAX),
-            camera.position.z + z_offset
-        )
-        _spawn_one_at(spawn_pos, "threat")
-
-func _spawn_one_at(spawn_pos: Vector3, _obs_type: String) -> void:
-    # Stripped-down version of _spawn_one for pre-population (threats only)
-    if _glb == null:
-        return
-    var root: Node3D = _glb.instantiate() as Node3D
-    var children := root.get_children()
-    if children.is_empty():
-        root.queue_free()
-        return
-
-    # Pre-population: medium+large only (filter out Small)
-    var valid_pre: Array = []
-    for ch in children:
-        if not ("Small" in (ch as Node).name):
-            valid_pre.append(ch)
-    if valid_pre.is_empty():
-        valid_pre = children
-
-    var chosen_pre: Node = valid_pre[randi() % valid_pre.size()]
-    var pick_idx: int = children.find(chosen_pre)
-    for i in children.size():
-        children[i].visible = (i == pick_idx)
-    # ก้อนใน GLB วางเรียงห่างกันตามแกน X (0–19 หน่วย) → ย้ายก้อนที่เลือกมาไว้ตรงกลาง
-    (children[pick_idx] as Node3D).position = Vector3.ZERO
-
-    var picked_name: String = children[pick_idx].name
-    var sc: float
-    if "Large" in picked_name: sc = randf_range(1.4, 2.0)
-    else:                       sc = randf_range(0.7, 1.3)
-    root.scale    = Vector3.ONE * sc
-    root.position = spawn_pos
-    root.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
-    root.set_meta("spin", Vector3(
-        randf_range(-0.5, 0.5), randf_range(-0.5, 0.5), randf_range(-0.15, 0.15)
-    ))
-    root.set_meta("type", "threat")
-    root.set_meta("hit",  false)
-    # Zone assignment for pre-populated meteors
-    var _pp_zone := "middle"
-    if spawn_pos.y < ZONE_MID_MIN:
-        _pp_zone = "bottom"
-    elif spawn_pos.y > ZONE_MID_MAX:
-        _pp_zone = "top"
-    root.set_meta("zone", _pp_zone)
-
-    var mi := children[pick_idx] as MeshInstance3D
-    if mi and mi.mesh:
-        mi.set_surface_override_material(0, _meteor_material(mi))
-
-    meteor_root.add_child(root)
-    _active_meteors.append(root)
-
-# ────────────────────────────────────────────────────────────────
 # ZONE SYSTEM  (6 map zones driven by GameManager.journey_progress)
 # ────────────────────────────────────────────────────────────────
 # Each zone has its own atmosphere, asteroid variant, camera pitch/roll effect,
@@ -1851,59 +1808,6 @@ func _get_zone_idx() -> int:
 func _get_current_variant() -> String:
     return ZONE_DATA[_zone_idx].get("variant", "standard") as String
 
-# วัสดุอุกกาบาต: คง texture เดิมจาก GLB (albedo/normal/roughness) แล้วย้อมสีตามโซน + แสงขอบ
-# (เดิมสร้าง StandardMaterial3D เปล่าทับ → texture หาย เหลือก้อนสีเทาเรียบ)
-# cache ตาม (วัสดุต้นฉบับ, โซน) — ก้อนแบบเดียวกันใช้วัสดุร่วมกัน ไม่ต้อง compile/อัปโหลดซ้ำ
-var _meteor_mat_cache: Dictionary = {}
-
-func _meteor_material(mi: MeshInstance3D) -> Material:
-    var src := mi.mesh.surface_get_material(0) as BaseMaterial3D
-    var variant := _get_current_variant()
-    var key := "%d:%s" % [src.get_instance_id() if src else 0, variant]
-    if _meteor_mat_cache.has(key):
-        return _meteor_mat_cache[key]
-    var mat: Material
-    if src and src.albedo_texture:
-        var tinted := src.duplicate() as BaseMaterial3D
-        _apply_zone_tint_to_textured(tinted, variant)
-        mat = tinted
-    else:
-        var plain := StandardMaterial3D.new()
-        _apply_zone_variant_to_mat(plain)
-        mat = plain
-    _meteor_mat_cache[key] = mat
-    return mat
-
-func _apply_zone_tint_to_textured(mat: BaseMaterial3D, variant: String) -> void:
-    var vd: Dictionary = VARIANT_MAT.get(variant, VARIANT_MAT["standard"])
-    # texture เดิมเป็นหินสีเทา-น้ำตาล → คูณสีโซนแบบอ่อน ๆ ให้ยังเห็นรายละเอียดผิวหิน
-    mat.albedo_color = Color.WHITE.lerp(vd["col"] as Color, 0.0 if variant == "standard" else 0.55)
-    mat.metallic = vd["metal"] as float
-    if vd["emit"] as bool:
-        mat.emission_enabled           = true
-        mat.emission                   = vd["ec"] as Color
-        mat.emission_energy_multiplier = (vd["ee"] as float) * 0.35
-    # แสงขอบ — แยกก้อนหินออกจากพื้นหลังอวกาศมืด
-    mat.rim_enabled = true
-    mat.rim = 0.6
-    mat.rim_tint = 0.4
-
-func _apply_zone_variant_to_mat(mat: StandardMaterial3D) -> void:
-    var vd: Dictionary = VARIANT_MAT.get(_get_current_variant(), VARIANT_MAT["standard"])
-    var base_col: Color = vd["col"] as Color
-    var v := randf_range(-0.06, 0.06)   # per-rock albedo micro-variation
-    mat.albedo_color = Color(
-        clampf(base_col.r + v,        0.0, 1.0),
-        clampf(base_col.g + v * 0.6,  0.0, 1.0),
-        clampf(base_col.b + v * 0.3,  0.0, 1.0)
-    )
-    mat.roughness = clampf((vd["rough"] as float) + randf_range(-0.05, 0.05), 0.05, 1.0)
-    mat.metallic  = vd["metal"] as float
-    if vd["emit"] as bool:
-        mat.emission_enabled           = true
-        mat.emission                   = vd["ec"] as Color
-        mat.emission_energy_multiplier = (vd["ee"] as float) * randf_range(0.75, 1.35)
-
 func _update_zone(delta: float) -> void:
     var new_idx := _get_zone_idx()
     if new_idx != _zone_idx:
@@ -1944,50 +1848,94 @@ func _on_zone_entered(_idx: int) -> void:
 # ────────────────────────────────────────────────────────────────
 
 func _setup_starfield() -> void:
+    # ดาวพื้นหลังหนาแน่นหลายสี (ขาว/ฟ้า/เหลือง/ชมพู) + ประกายดาวเรืองแสงดวงใหญ่ (แบบ storyboard)
     _star_root      = Node3D.new()
     _star_root.name = "Starfield"
+    var palette: Array[Color] = [Color(1, 1, 1), Color(0.75, 0.85, 1.0), Color(1.0, 0.92, 0.70),
+        Color(1.0, 0.75, 0.90), Color(0.80, 0.95, 1.0)]
 
     var star_mat := StandardMaterial3D.new()
-    star_mat.albedo_color              = Color.WHITE
-    star_mat.emission_enabled          = true
-    star_mat.emission                  = Color(0.96, 0.92, 0.84)
-    star_mat.emission_energy_multiplier = 5.0
-    star_mat.shading_mode              = BaseMaterial3D.SHADING_MODE_UNSHADED
-    star_mat.cull_mode                 = BaseMaterial3D.CULL_DISABLED
-
+    star_mat.shading_mode               = BaseMaterial3D.SHADING_MODE_UNSHADED
+    star_mat.vertex_color_use_as_albedo = true
+    star_mat.cull_mode                  = BaseMaterial3D.CULL_DISABLED
     var star_mesh := SphereMesh.new()
     star_mesh.radius          = 0.07
     star_mesh.height          = 0.14
-    star_mesh.radial_segments = 3
+    star_mesh.radial_segments = 4
     star_mesh.rings           = 2
-
     var mm := MultiMesh.new()
-    mm.mesh             = star_mesh
     mm.transform_format = MultiMesh.TRANSFORM_3D
-    mm.instance_count   = 300
-
-    for i in 300:
-        var phi   := randf() * TAU
-        var theta := acos(randf_range(-0.5, 1.0))   # mostly forward hemisphere
-        var r     := randf_range(55.0, 100.0)
-        var pos   := Vector3(
-            r * sin(theta) * cos(phi),
-            r * sin(theta) * sin(phi) * 0.55,
-            -r * abs(cos(theta)) - 8.0
-        )
-        if randf() < 0.25:
-            pos.z = -pos.z + 25.0   # a quarter behind player too
+    mm.use_colors       = true
+    mm.mesh             = star_mesh
+    mm.instance_count   = 1100
+    for i in mm.instance_count:
         var xform := Transform3D.IDENTITY
-        xform.origin = pos
-        xform        = xform.scaled_local(Vector3.ONE * randf_range(0.35, 2.2))
+        xform.origin = _random_sky_point()
+        xform        = xform.scaled_local(Vector3.ONE * randf_range(0.25, 1.1))
         mm.set_instance_transform(i, xform)
-
-    var mmi              := MultiMeshInstance3D.new()
-    mmi.multimesh         = mm
+        mm.set_instance_color(i, palette[randi() % palette.size()])
+    var mmi := MultiMeshInstance3D.new()
+    mmi.multimesh = mm
     mmi.material_override = star_mat
-
     _star_root.add_child(mmi)
+
+    # ประกายดาว: จุดแสงนุ่มขนาดใหญ่ (additive) กระจายทั่วท้องฟ้า
+    var glow_mat := StandardMaterial3D.new()
+    glow_mat.shading_mode               = BaseMaterial3D.SHADING_MODE_UNSHADED
+    glow_mat.transparency               = BaseMaterial3D.TRANSPARENCY_ALPHA
+    glow_mat.blend_mode                 = BaseMaterial3D.BLEND_MODE_ADD
+    glow_mat.billboard_mode             = BaseMaterial3D.BILLBOARD_ENABLED
+    glow_mat.vertex_color_use_as_albedo = true
+    glow_mat.albedo_texture             = _sparkle_tex()
+    var quad := QuadMesh.new()
+    quad.size = Vector2(1.5, 1.5)
+    var gm := MultiMesh.new()
+    gm.transform_format = MultiMesh.TRANSFORM_3D
+    gm.use_colors       = true
+    gm.mesh             = quad
+    gm.instance_count   = 55
+    for i in gm.instance_count:
+        var xf := Transform3D.IDENTITY
+        xf.origin = _random_sky_point()
+        xf = xf.scaled_local(Vector3.ONE * randf_range(0.5, 1.6))
+        gm.set_instance_transform(i, xf)
+        var c: Color = palette[randi() % palette.size()]
+        gm.set_instance_color(i, Color(c.r, c.g, c.b, randf_range(0.6, 1.0)))
+    var gmi := MultiMeshInstance3D.new()
+    gmi.multimesh = gm
+    gmi.material_override = glow_mat
+    _star_root.add_child(gmi)
+
     camera.add_child(_star_root)   # child of camera → always surrounds player
+
+# ประกายดาว 4 แฉก (✦) — แกนกลางสว่าง + แสงแฉกแนวตั้ง/แนวนอนจางออก
+var _sparkle: ImageTexture = null
+func _sparkle_tex() -> ImageTexture:
+    if _sparkle == null:
+        var n := 64
+        var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+        var c := (n - 1) * 0.5
+        for y in n:
+            for x in n:
+                var dx := absf(x - c) / c
+                var dy := absf(y - c) / c
+                var core := clampf(1.0 - sqrt(dx * dx + dy * dy) * 2.2, 0.0, 1.0)
+                var ray := maxf(clampf(1.0 - dx, 0.0, 1.0) * clampf(1.0 - dy * 9.0, 0.0, 1.0),
+                                clampf(1.0 - dy, 0.0, 1.0) * clampf(1.0 - dx * 9.0, 0.0, 1.0))
+                var a := clampf(core * core + ray * ray * 0.9, 0.0, 1.0)
+                img.set_pixel(x, y, Color(1, 1, 1, a))
+        _sparkle = ImageTexture.create_from_image(img)
+    return _sparkle
+
+func _random_sky_point() -> Vector3:
+    var phi   := randf() * TAU
+    var theta := acos(randf_range(-0.5, 1.0))   # ส่วนใหญ่อยู่ด้านหน้า
+    var r     := randf_range(55.0, 100.0)
+    var pos   := Vector3(r * sin(theta) * cos(phi), r * sin(theta) * sin(phi) * 0.55,
+                         -r * abs(cos(theta)) - 8.0)
+    if randf() < 0.2:
+        pos.z = -pos.z + 25.0
+    return pos
 
 # ────────────────────────────────────────────────────────────────
 # BACKGROUND PLANETS
