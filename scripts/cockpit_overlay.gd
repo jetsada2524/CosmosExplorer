@@ -144,7 +144,8 @@ func _draw() -> void:
         _draw_boost_panel(W, H, _layout)
         _draw_status_panel(W, H, _layout)
 
-    # ข้อเสนอกรรมการ 1.4: ไม่วาดวงกลม/กรอบตรวจจับการชนบนอุกกาบาตและไอเทมอีก (เอาออกทั้งหมด)
+    # ข้อเสนอกรรมการ 1.4: ไม่วาดวงกลม/กรอบตรวจจับการชน — ใช้ป้ายชื่อเล็ก ๆ เหนือวัตถุแทน (ลูกค้าขอ)
+    _draw_object_labels(W, H)
 
     # ── Debug borders for layout zones ─────────────────────────
     ShipLayout.draw_debug(self, W, H, _layout)
@@ -552,6 +553,96 @@ func _draw_shield_icon(center: Vector2, half: float, col: Color) -> void:
 # ═══════════════════════════════════════════════════════════════
 #  Rounded Rect helpers (approximated with polygons)
 # ═══════════════════════════════════════════════════════════════
+# ═══════════════════════════════════════════════════════════════
+#  ป้ายชื่อวัตถุที่ลอยเข้ามา — บอกว่าเป็นอุปสรรค (หลบ) หรือไอเทม (ชนเพื่อเก็บ)
+#  เป็นป้ายข้อความเหนือวัตถุ ไม่มีวงกลม/กรอบล้อมตัววัตถุ (ตามข้อ 1.4)
+# ═══════════════════════════════════════════════════════════════
+const LABEL_INFO: Dictionary = {
+    # kind/type: [ชื่อ, คำแนะนำ, สีป้าย]
+    "asteroid": ["ดาวเคราะห์น้อย", "หลบ!", Color(0.85, 0.22, 0.18)],
+    "debris":   ["เศษยานอวกาศ",  "หลบ!", Color(0.85, 0.22, 0.18)],
+    "meteor":   ["อุกกาบาต",      "หลบ!", Color(0.90, 0.35, 0.10)],
+    "comet":    ["ดาวหาง",        "หลบ!", Color(0.85, 0.22, 0.18)],
+    "dust":     ["กลุ่มฝุ่นดาว",   "ไม่เจ็บ แต่บังตา", Color(0.50, 0.30, 0.80)],
+    "energy":   ["พลังบูสต์ +25",  "ชนเพื่อเก็บ", Color(0.10, 0.62, 0.40)],
+    "shield":   ["โล่ป้องกัน",     "ชนเพื่อเก็บ", Color(0.10, 0.62, 0.40)],
+    "score":    ["ดาว +50 คะแนน", "ชนเพื่อเก็บ", Color(0.78, 0.58, 0.08)],
+    "quiz":     ["กล่องคำถาม",     "ชนเพื่อตอบ", Color(0.45, 0.30, 0.85)],
+}
+const LABEL_NEAR := 7.0      # ใกล้กว่านี้ (หน่วย) ป้ายจางหาย — ไม่บังตอนกำลังจะถึง
+const LABEL_FAR  := 50.0     # ไกลกว่านี้ยังไม่แสดง (~2–3.5 วิ ก่อนถึงยาน) — ไกลกว่านี้วัตถุกระจุกกลางจอ ป้ายจะซ้อน
+const LABEL_FADE := 10.0
+
+func _draw_object_labels(W: float, H: float) -> void:
+    if not _cockpit_3d or not is_instance_valid(_cockpit_3d):
+        return
+    if _cockpit_3d.is_vision_blocked():
+        return   # อยู่ในฝุ่นดาว มองไม่เห็นจริง ๆ
+    var cam: Camera3D = _cockpit_3d.camera
+    if not cam or not cam.is_inside_tree():
+        return
+    var font := get_theme_default_font()
+    var bottom := H * float(_layout.get("dash_top", 0.6)) - 8.0   # ไม่ให้ป้ายทับคอนโซล
+    var cam_pos := cam.global_position
+    var cands: Array = []   # [ahead, screen pos, info, alpha]
+    for m: Node3D in _cockpit_3d._active_meteors:
+        if not is_instance_valid(m) or m.get_meta("hit", false):
+            continue
+        if m.get_meta("zone", "middle") != "middle":
+            continue
+        var t: String = m.get_meta("type", "threat")
+        var key: String = m.get_meta("kind", "asteroid") if t == "threat" else t
+        if not LABEL_INFO.has(key):
+            continue
+        var ahead := cam_pos.z - m.global_position.z
+        if ahead < LABEL_NEAR or ahead > LABEL_FAR:
+            continue
+        var a := clampf((LABEL_FAR - ahead) / LABEL_FADE, 0.0, 1.0) * clampf((ahead - LABEL_NEAR) / 4.0, 0.0, 1.0)
+        # จุดเหนือวัตถุ (ไอเทมขยาย ~3 เท่า จึงยกสูงกว่า)
+        var lift := 1.9 if m.has_meta("is_powerup") else 1.3
+        var anchor := m.global_position + Vector3(0.0, lift, 0.0)
+        if cam.is_position_behind(anchor):
+            continue
+        var sp := cam.unproject_position(anchor)
+        if sp.x < 40.0 or sp.x > W - 40.0 or sp.y < 90.0 or sp.y > bottom:
+            continue
+        cands.append([ahead, sp, LABEL_INFO[key], a])
+    # ใกล้ก่อน — ป้ายที่ทับป้ายของวัตถุที่ใกล้กว่าจะไม่แสดง (ไม่ให้ป้ายซ้อนกันอ่านไม่ออก)
+    cands.sort_custom(func(p, q): return p[0] < q[0])
+    var placed: Array[Rect2] = []
+    for c in cands:
+        var info: Array = c[2]
+        var r := _tag_rect(font, c[1], str(info[0]), str(info[1]))
+        var clash := false
+        for q in placed:
+            if q.grow(6.0).intersects(r):
+                clash = true
+                break
+        if clash:
+            continue
+        placed.append(r)
+        _draw_tag(font, c[1], str(info[0]), str(info[1]), info[2] as Color, c[3])
+
+func _tag_rect(font: Font, pos: Vector2, title: String, hint: String) -> Rect2:
+    var w := maxf(font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x,
+                  font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x) + 24.0
+    return Rect2(pos.x - w * 0.5, pos.y - 68.0, w, 58.0)
+
+# ป้าย 2 บรรทัด (ชื่อ / คำแนะนำ) พื้นสีโปร่ง ขอบสว่าง มีหางชี้ลงหาวัตถุ
+func _draw_tag(font: Font, pos: Vector2, title: String, hint: String, col: Color, a: float) -> void:
+    var fs1 := 24
+    var fs2 := 20
+    var r := _tag_rect(font, pos, title, hint)
+    var w := r.size.x
+    _draw_rounded_rect(r, 10.0, Color(col.darkened(0.55), 0.82 * a))
+    _draw_rounded_rect_outline(r, 10.0, Color(col.lightened(0.35), 0.95 * a), 2.0)
+    draw_colored_polygon(PackedVector2Array([Vector2(pos.x - 8, r.end.y), Vector2(pos.x + 8, r.end.y),
+        Vector2(pos.x, pos.y - 2)]), Color(col.lightened(0.35), 0.95 * a))
+    draw_string(font, Vector2(r.position.x, r.position.y + 26), title, HORIZONTAL_ALIGNMENT_CENTER, w,
+        fs1, Color(1, 1, 1, a))
+    draw_string(font, Vector2(r.position.x, r.position.y + 50), hint, HORIZONTAL_ALIGNMENT_CENTER, w,
+        fs2, Color(col.lightened(0.6), a))
+
 func _draw_rounded_rect(rect: Rect2, radius: float, col: Color) -> void:
     # Fill using 3 rects + 4 corner circles
     var r := minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
