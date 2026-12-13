@@ -24,7 +24,7 @@ const SPREAD_Y_MAX     :=  3.2
 # spawn เฉพาะในกรอบมองเห็นของ cockpit
 const ZONE_MID_MIN     :=  0.4    # ใกล้ระดับกล้อง (CAM_Y 1.2) → ชนได้จริง
 const ZONE_MID_MAX     :=  2.0
-const FPS_PITCH_DEG    := -18.0   # ก้มกล้อง → เส้นขอบฟ้าอยู่กลางช่องมอง (~30% จากบนจอ) ไม่ถูก dashboard บัง
+const FPS_PITCH_DEG    := -12.0   # ก้มกล้อง → อุปสรรค/ไอเทม (ระดับสายตา) อยู่กึ่งกลางความสูงของหน้าต่าง (~37% จากบนจอ)
 
 
 # ── Spawn intervals (difficulty-scaled) ──────────────────────────
@@ -1909,14 +1909,14 @@ const ZONE_DATA: Array[Dictionary] = [
         "start": 0.34, "end": 0.51,
         "fog": 0.0012, "fog_col": Color(0.04, 0.14, 0.32),
         "amb": Color(0.06, 0.20, 0.42), "amb_e": 0.28,
-        "variant": "ice", "pitch": -0.08, "roll_spd": 0.00,
+        "variant": "ice", "pitch": 0.00, "roll_spd": 0.00,
         "planet": { "col": Color(0.12, 0.45, 0.22), "r": 28.0, "pos": Vector3(-22.0, -6.0, -110.0), "glow": false },
     },
     {   # Zone 3 · Solar Storm
         "start": 0.51, "end": 0.68,
         "fog": 0.0012, "fog_col": Color(0.24, 0.07, 0.01),
         "amb": Color(0.60, 0.16, 0.02), "amb_e": 0.38,
-        "variant": "volcanic", "pitch": 0.04, "roll_spd": 0.00,
+        "variant": "volcanic", "pitch": 0.00, "roll_spd": 0.00,
         "planet": { "col": Color(1.00, 0.55, 0.05), "r": 45.0, "pos": Vector3(18.0, -22.0, -130.0), "glow": true },
     },
     {   # Zone 4 · Space Station

@@ -185,6 +185,7 @@ func _build_cockpit_overlay() -> void:
 	overlay_layer.add_child(frame_ctrl)
 
 	_cockpit_overlay = overlay_layer
+	frame_ctrl.set("cockpit_tex", inside_tex)
 	# เอฟเฟกต์เอียงยาน / แสงความเร็วตอนบูสต์ / เตือนใกล้หมด
 	var fx := Node.new()
 	fx.name = "CockpitFX"

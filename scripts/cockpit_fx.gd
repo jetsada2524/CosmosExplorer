@@ -93,7 +93,7 @@ func _draw_speed() -> void:
 	if _boost <= 0.01:
 		return
 	var sz := _speed_ctrl.size
-	var c := Vector2(sz.x * 0.5, sz.y * 0.34)   # จุดหายลับ ≈ ขอบฟ้า
+	var c := Vector2(sz.x * 0.5, sz.y * 0.37)   # จุดหายลับ ≈ ขอบฟ้า (กล้องก้ม 12°)
 	var reach := sz.length() * 0.6
 	var clear_x := sz.x * SIDE_CLEAR
 	for s in _streaks:

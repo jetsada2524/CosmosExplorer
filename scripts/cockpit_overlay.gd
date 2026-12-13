@@ -462,18 +462,24 @@ func _draw_boost_panel(W: float, H: float, layout: Dictionary) -> void:
         return
     _draw_boost_panel_overlay(W, H, layout)
 
-# ปุ่มที่วาดอยู่ในภาพห้องนักบิน: กดค้าง = แสงสีประจำยานเรืองทับปุ่ม, BOOST หมด = ปุ่มมืดลง + "ชาร์จ..."
+# ปุ่มที่วาดอยู่ในภาพห้องนักบิน: กด = ปุ่มยุบลง (ตัดภาพปุ่มจากภาพห้องนักบินมาวาดเล็กลง/ต่ำลง/มืดลง
+# บนหลุมเงา) แบบมีแอนิเมชัน, BOOST หมด = ปุ่มมืดลง + "ชาร์จ..."
+var cockpit_tex: Texture2D = null          # ภาพห้องนักบิน (gameplay.gd ตั้งให้)
+var _press: Dictionary = {}                # ชื่อปุ่ม → 0..1 ความลึกการกด (นุ่มนวล)
+const PRESS_SPEED := 14.0
+
 func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
-    var acc: Color = layout.get("accent", Color(0.4, 0.9, 1.0))
-    var pairs := [[layout.steer_l, TouchInput.is_steering_left],
-                  [layout.steer_r, TouchInput.is_steering_right],
-                  [layout.boost, TouchInput.is_boosting and GameManager.can_boost()]]
+    var pairs := [["l", layout.steer_l, TouchInput.is_steering_left],
+                  ["r", layout.steer_r, TouchInput.is_steering_right],
+                  ["b", layout.boost, TouchInput.is_boosting and GameManager.can_boost()]]
+    var dt := get_process_delta_time()
     for p in pairs:
-        if not p[1]:
-            continue
-        var f: Rect2 = p[0]
-        var r := Rect2(W * f.position.x, H * f.position.y, W * f.size.x, H * f.size.y)
-        _draw_press_glow(r, acc)
+        var target := 1.0 if p[2] else 0.0
+        var k: float = move_toward(float(_press.get(p[0], 0.0)), target, dt * PRESS_SPEED)
+        _press[p[0]] = k
+        if k > 0.01:
+            var f: Rect2 = p[1]
+            _draw_pressed_button(Rect2(W * f.position.x, H * f.position.y, W * f.size.x, H * f.size.y), f, k)
     if GameManager.boost_locked:
         var br: Rect2 = layout.boost
         var r := Rect2(W * br.position.x, H * br.position.y, W * br.size.x, H * br.size.y)
@@ -484,17 +490,44 @@ func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
         draw_string(font, pos + Vector2(2, 2), "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, Color(0, 0, 0, 0.6))
         draw_string(font, pos, "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, col)
 
-# แสงเรืองนุ่ม ๆ ทรงรีตามขนาดปุ่ม (ไม่มีกรอบ — ปุ่มในภาพบางลำเอียง กรอบตรงจะไม่ตรงปุ่ม)
-func _draw_press_glow(r: Rect2, acc: Color) -> void:
-    var c := r.get_center()
-    var sx := r.size.x * 0.62
-    var sy := r.size.y * 0.62
-    draw_set_transform(c, 0.0, Vector2(sx, sy))
-    for i in 7:
-        var k := 1.0 - float(i) / 7.0
-        draw_circle(Vector2.ZERO, 0.55 + 0.75 * k, Color(acc.lightened(0.3), 0.10 + 0.05 * (1.0 - k)))
-    draw_circle(Vector2.ZERO, 0.55, Color(1, 1, 1, 0.12))
-    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+# ปุ่มยุบ: ตัดภาพปุ่มจากภาพห้องนักบิน (ขอบไล่โปร่งใส → ไม่เห็นรอยตัดสี่เหลี่ยม) แล้ววาดทับ
+# ให้เล็กลง เลื่อนลง และมืดลงตามความลึกการกด k (0..1) + เงาหลุมจาง ๆ ใต้ปุ่ม
+var _btn_tex: Dictionary = {}   # Rect2 (สัดส่วน) → ImageTexture ของปุ่มที่ตัดแล้ว
+
+func _button_texture(frac: Rect2) -> Texture2D:
+    if _btn_tex.has(frac):
+        return _btn_tex[frac]
+    var img := cockpit_tex.get_image()
+    if img == null:
+        return null
+    if img.is_compressed():
+        img.decompress()
+    var sz := Vector2(img.get_size())
+    var sub := img.get_region(Rect2i(Vector2i(frac.position * sz), Vector2i(frac.size * sz)))
+    sub.convert(Image.FORMAT_RGBA8)
+    var w := sub.get_width()
+    var h := sub.get_height()
+    var fe := maxf(2.0, minf(w, h) * 0.16)
+    for y in h:
+        for x in w:
+            var d := minf(minf(x, w - 1 - x), minf(y, h - 1 - y))
+            var c := sub.get_pixel(x, y)
+            c.a *= smoothstep(0.0, fe, d)
+            sub.set_pixel(x, y, c)
+    var t := ImageTexture.create_from_image(sub)
+    _btn_tex[frac] = t
+    return t
+
+func _draw_pressed_button(r: Rect2, frac: Rect2, k: float) -> void:
+    if cockpit_tex == null:
+        return
+    var t := _button_texture(frac)
+    if t == null:
+        return
+    draw_texture_rect(t, r, false, Color(0, 0, 0, 0.45 * k))          # หลุมเงา
+    var sc := 1.0 - 0.06 * k
+    var inner := Rect2(r.get_center() - r.size * sc * 0.5 + Vector2(0.0, r.size.y * 0.07 * k), r.size * sc)
+    draw_texture_rect(t, inner, false, Color(1, 1, 1).lerp(Color(0.72, 0.72, 0.78), k))
 
 func _draw_boost_panel_overlay(W: float, H: float, layout: Dictionary) -> void:
     # ปุ่มเลี้ยวซ้าย/ขวา + BOOST: ไม่กด = วางภาพปุ่มปกติทับ, กดค้าง = ไม่วาด (เห็นปุ่มเรืองแสงในภาพห้องนักบิน)
@@ -537,7 +570,7 @@ func _draw_status_panel(W: float, H: float, layout: Dictionary) -> void:
 
     if tex:
         # ไอคอนโล่ (สี่เหลี่ยมจัตุรัส) กลางจอสถานะ — ไม่มีโล่ = โล่ใส, ได้ไอเทมโล่ = โล่เขียว
-        var side := minf(r.size.x, r.size.y) * 0.80
+        var side := minf(r.size.x, r.size.y) * float(layout.get("shield_icon", 0.80))
         draw_texture_rect(tex, Rect2(r.get_center() - Vector2(side, side) * 0.5, Vector2(side, side)),
             false, Color.WHITE)
     else:
