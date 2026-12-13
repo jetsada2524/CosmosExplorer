@@ -144,19 +144,24 @@ func _build_cockpit_overlay() -> void:
 	overlay_layer.layer = 8
 	add_child(overlay_layer)
 
-	# พื้นรองใต้คอนโซล (ใหญ่กว่าจอ) — ตอนห้องนักบินเอียงตามการเลี้ยว มุมล่างจะไม่เห็นอวกาศ/ดาวลอดผ่าน
-	var backing := ColorRect.new()
-	backing.name = "ConsoleBacking"
-	backing.color = Color(0.17, 0.19, 0.27)
-	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	backing.anchor_left = 0.0
-	backing.anchor_right = 1.0
-	backing.anchor_top = 0.62
-	backing.anchor_bottom = 1.0
-	backing.offset_left = -300.0
-	backing.offset_right = 300.0
-	backing.offset_bottom = 400.0
-	overlay_layer.add_child(backing)
+	# พื้นรองคอนโซลนอกขอบจอ — ตอนห้องนักบินเอียงตามการเลี้ยว มุมล่างจะไม่เห็นอวกาศ/ดาวลอดผ่าน
+	# วางเฉพาะนอกภาพ (ใต้ขอบล่าง และซ้าย/ขวาของคอนโซล) ปกติจึงอยู่นอกจอ ไม่ทับภาพห้องนักบิน
+	# คอนโซลที่ขอบจอเริ่มที่ ~70% ของความสูง (ภาพทั้ง 3 ลำ) — แถบข้างเริ่มต่ำกว่านั้นเล็กน้อย
+	for r in [[0.0, 1.0, 1.0, 1.0, -300.0, 300.0, 0.0, 400.0],   # ใต้ขอบล่าง
+			[0.0, 0.0, 0.72, 1.0, -300.0, 0.0, 0.0, 400.0],     # ซ้ายของคอนโซล
+			[1.0, 1.0, 0.72, 1.0, 0.0, 300.0, 0.0, 400.0]]:     # ขวาของคอนโซล
+		var backing := ColorRect.new()
+		backing.color = Color(0.17, 0.19, 0.27)
+		backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		backing.anchor_left = r[0]
+		backing.anchor_right = r[1]
+		backing.anchor_top = r[2]
+		backing.anchor_bottom = r[3]
+		backing.offset_left = r[4]
+		backing.offset_right = r[5]
+		backing.offset_top = r[6]
+		backing.offset_bottom = r[7]
+		overlay_layer.add_child(backing)
 
 	# รูป interior ยานตามที่ผู้เล่นเลือก
 	var avatar_idx := clampi(GameManager.player_avatar, 0, SHIP_INSIDE_TEXTURES.size() - 1)
