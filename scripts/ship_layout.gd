@@ -51,7 +51,8 @@ const LAYOUTS: Dictionary = {
         "hp_center":     Vector2(0.348, 0.792),
         "eng_center":    Vector2(0.652, 0.792),
         "gauge_r":       0.051,
-        "status":        Rect2(0.424, 0.692, 0.160, 0.096),
+        "status":        Rect2(0.425, 0.685, 0.152, 0.145),
+        "shield_icon":   0.95,
         "steer_l":       Rect2(0.140, 0.800, 0.116, 0.092),
         "steer_r":       Rect2(0.744, 0.800, 0.114, 0.092),
         "boost":         Rect2(0.440, 0.884, 0.120, 0.072),
@@ -65,9 +66,9 @@ const LAYOUTS: Dictionary = {
     # ── Ship 3: Comet Pod (ส้ม) ──
     2: {
         "name":          "Comet Pod",
-        "hp_center":     Vector2(0.355, 0.778),
-        "eng_center":    Vector2(0.645, 0.778),
-        "gauge_r":       0.049,
+        "hp_center":     Vector2(0.354, 0.763),
+        "eng_center":    Vector2(0.645, 0.762),
+        "gauge_r":       0.043,
         "status":        Rect2(0.448, 0.665, 0.105, 0.122),
         "steer_l":       Rect2(0.155, 0.765, 0.086, 0.106),
         "steer_r":       Rect2(0.759, 0.765, 0.087, 0.106),
