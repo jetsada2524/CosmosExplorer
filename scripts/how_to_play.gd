@@ -290,3 +290,34 @@ func _style_pill(btn: Button, h: float) -> void:
         btn.add_theme_color_override(k, Color.WHITE)
     btn.add_theme_color_override("font_outline_color", Color(0.02, 0.28, 0.36))
     btn.add_theme_constant_override("outline_size", 10)
+
+    # ประกายดาวที่มุมปุ่ม — แบบเดียวกับปุ่ม "ออกเดินทาง!" หน้าเลือกยาน และปุ่มหน้า Attract
+    await get_tree().process_frame
+    btn.pivot_offset = btn.size * 0.5
+    _add_btn_sparkle(btn, Vector2(btn.size.x - 8.0, 6.0), 22.0, 0.3)
+    _add_btn_sparkle(btn, Vector2(10.0, btn.size.y - 4.0), 15.0, 0.8)
+
+func _add_btn_sparkle(btn: Button, pos: Vector2, sz: float, delay: float) -> void:
+    var sp := BtnSparkle.new()
+    sp.radius = sz
+    sp.position = pos
+    btn.add_child(sp)
+    sp.scale = Vector2(0.6, 0.6)
+    var t := create_tween().set_loops()
+    t.tween_interval(delay)
+    t.tween_property(sp, "scale", Vector2(1.1, 1.1), 0.7).set_trans(Tween.TRANS_SINE)
+    t.tween_property(sp, "scale", Vector2(0.6, 0.6), 0.7).set_trans(Tween.TRANS_SINE)
+    t.tween_interval(1.2 - delay)
+
+class BtnSparkle extends Control:
+    var radius: float = 20.0
+    func _ready() -> void:
+        mouse_filter = Control.MOUSE_FILTER_IGNORE
+    func _draw() -> void:
+        var r := radius
+        var w := r * 0.22
+        draw_circle(Vector2.ZERO, r * 0.55, Color(1.0, 0.92, 0.75, 0.25))
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(0, -r), Vector2(w, -w), Vector2(r, 0), Vector2(w, w),
+            Vector2(0, r), Vector2(-w, w), Vector2(-r, 0), Vector2(-w, -w)]), Color(1.0, 0.97, 0.88))
+        draw_circle(Vector2.ZERO, w * 0.9, Color.WHITE)
