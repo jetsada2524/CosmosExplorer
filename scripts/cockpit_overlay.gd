@@ -491,7 +491,7 @@ func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
         draw_string(font, pos, "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, col)
 
 # ปุ่มยุบ: ตัดภาพปุ่มจากภาพห้องนักบิน (ขอบไล่โปร่งใส → ไม่เห็นรอยตัดสี่เหลี่ยม) แล้ววาดทับ
-# ให้เล็กลง เลื่อนลง และมืดลงตามความลึกการกด k (0..1) — ไม่มีเงาดำ (ลูกค้าขอ)
+# ให้เล็กลงและเลื่อนลงตามความลึกการกด k (0..1) — ไม่ทำให้มืด/ไม่มีเงาดำ (ลูกค้าขอ)
 var _btn_tex: Dictionary = {}   # Rect2 (สัดส่วน) → ImageTexture ของปุ่มที่ตัดแล้ว
 
 func _button_texture(frac: Rect2) -> Texture2D:
@@ -524,9 +524,9 @@ func _draw_pressed_button(r: Rect2, frac: Rect2, k: float) -> void:
     var t := _button_texture(frac)
     if t == null:
         return
-    var sc := 1.0 - 0.06 * k
-    var inner := Rect2(r.get_center() - r.size * sc * 0.5 + Vector2(0.0, r.size.y * 0.07 * k), r.size * sc)
-    draw_texture_rect(t, inner, false, Color(1, 1, 1).lerp(Color(0.72, 0.72, 0.78), k))
+    var sc := 1.0 - 0.07 * k
+    var inner := Rect2(r.get_center() - r.size * sc * 0.5 + Vector2(0.0, r.size.y * 0.05 * k), r.size * sc)
+    draw_texture_rect(t, inner, false, Color.WHITE)
 
 func _draw_boost_panel_overlay(W: float, H: float, layout: Dictionary) -> void:
     # ปุ่มเลี้ยวซ้าย/ขวา + BOOST: ไม่กด = วางภาพปุ่มปกติทับ, กดค้าง = ไม่วาด (เห็นปุ่มเรืองแสงในภาพห้องนักบิน)
