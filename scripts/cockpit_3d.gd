@@ -58,13 +58,12 @@ const DOUBLE_CHANCE_HARD := 0.35
 const BAR_STEP           := 1.40    # ระยะห่างก้อนใน bar
 const BAR_Y              := 1.2     # = CAM_Y → อยู่บนเส้นขอบฟ้า กลางช่องมองพอดี
 const BAR_DEPTH          := 1.0     # ความหนา hitbox ตามแกน Z
-const SHIP_HALF_W        := 0.70    # ครึ่งความกว้าง hitbox ยาน
+const SHIP_HALF_W        := 0.40    # ครึ่งความกว้าง hitbox ยาน (ผู้เล่นมองเห็นยานเป็นจุดกลางจอ — เดิม 0.7 เฉียดแล้วโดน)
 const ITEM_CHANCE        := 0.35    # โอกาสมี item อยู่บนทางรอด
 # กล่องคำถามออกตามรอบ: ช่วงห่าง = เวลาด่าน ÷ จำนวนคำถามของดาว (ไม่สุ่มแล้ว)
 # QUIZ_MIN_INTERVAL กันไม่ให้ถี่เกินไปถ้า admin ตั้งเวลาด่านสั้นมาก
 const QUIZ_MIN_INTERVAL    := 10.0
 const ITEM_EMISSION      := 0.6     # ความเรืองแสงของผิว item (เดิม 5.0)
-const ITEM_LIGHT_ENERGY  := 1.2     # ความสว่างไฟรอบ item (เดิม 8.0)
 const ITEM_PICKUP_R      := 1.80    # รัศมีเก็บ item (แกน X) — ขยายตาม item ที่ใหญ่ขึ้น 3 เท่า
 const STEER_SAFETY       := 0.65    # เผื่อเวลาเลี้ยว (0–1)
 
@@ -92,7 +91,7 @@ const COMET_SPEED_MIN     := 14.0
 const COMET_SPEED_MAX     := 20.0
 const COMET_DRIFT_MIN     := 1.2     # ความเร็วเฉียงข้ามเลน
 const COMET_DRIFT_MAX     := 2.2
-const MOVER_HIT_R         := 1.5     # รัศมีชนของอุกกาบาต/ดาวหาง (แกน X)
+const MOVER_HIT_R         := 1.0     # รัศมีชนของอุกกาบาต/ดาวหาง (แกน X) ≈ ขนาดก้อนที่เห็น
 const DUST_HAZE_HOLD      := 1.5     # ฝุ่นบังเต็มที่กี่วินาที แล้วค่อยจางใน DUST_HAZE_FADE
 const DUST_HAZE_FADE      := 2.0
 
@@ -303,10 +302,12 @@ func _ready() -> void:
     _setup_nebula_sky()
     _setup_starfield()
     _setup_deco_field()
+    _setup_bg_comet_pool()
     _setup_bg_planets()
     _build_route()
     _update_route(0.0)
     _setup_dust_haze()
+    _warm_up_shaders()
 
 # ────────────────────────────────────────────────────────────────
 # COCKPIT SHIP SETUP
@@ -674,7 +675,8 @@ func _tick_bg_comets(delta: float) -> void:
         var node := c["node"] as Node3D
         if float(c["age"]) > COMET_LIFE or not is_instance_valid(node):
             if is_instance_valid(node):
-                node.queue_free()
+                node.visible = false          # คืนเข้า pool (ไม่ลบ) — สร้าง particle ใหม่ทำให้เครื่องสเปกต่ำสะดุด
+                _bg_comet_pool.append(node)
             _bg_comets.remove_at(i)
             continue
         node.position = camera.position + (c["rel"] as Vector3)
@@ -734,11 +736,30 @@ func _soft_dot_tex() -> GradientTexture2D:
         _soft_dot.height = 64
     return _soft_dot
 
+var _bg_comet_pool: Array[Node3D] = []
+
+# ดาวหางฉากหลังใช้ pool ที่สร้างไว้ครั้งเดียว — สลับสี/ทิศทางทุกครั้งที่นำกลับมาใช้
+func _setup_bg_comet_pool() -> void:
+    for i in 3:
+        var c := _make_bg_comet(COMET_COLORS[i % COMET_COLORS.size()], Vector3(-18.0, -3.0, 0.0))
+        c.visible = false
+        _bg_comet_pool.append(c)
+
 func _spawn_bg_comet() -> void:
+    if _bg_comet_pool.is_empty():
+        return
+    var head: Node3D = _bg_comet_pool.pop_back()
     var side := -1.0 if randf() < 0.5 else 1.0
     var rel := Vector3(side * randf_range(50.0, 70.0), randf_range(22.0, 38.0), randf_range(-150.0, -120.0))
     var vel := Vector3(-side * randf_range(16.0, 22.0), randf_range(-5.0, -2.0), 0.0)
-    var col: Color = COMET_COLORS[randi() % COMET_COLORS.size()]
+    var tail := head.get_meta("tail") as CPUParticles3D
+    tail.direction = -vel.normalized()
+    head.position = camera.position + rel
+    head.visible = true
+    tail.restart()
+    _bg_comets.append({"node": head, "rel": rel, "vel": vel, "age": 0.0})
+
+func _make_bg_comet(col: Color, vel: Vector3) -> Node3D:
 
     var head := MeshInstance3D.new()
     var sph := SphereMesh.new()
@@ -789,9 +810,9 @@ func _spawn_bg_comet() -> void:
     tail.mesh = quad
     head.add_child(tail)
 
-    head.position = camera.position + rel
+    head.set_meta("tail", tail)
     add_child(head)
-    _bg_comets.append({"node": head, "rel": rel, "vel": vel, "age": 0.0})
+    return head
 
 func _move_ship(delta: float) -> void:
     var boosting := TouchInput.is_boosting and GameManager.can_boost()
@@ -813,7 +834,8 @@ func _handle_steering(delta: float) -> void:
     if dir != 0:
         var new_x := camera.position.x + dir * STEER_SPEED * delta
         camera.position.x = clampf(new_x, -STEER_RANGE, STEER_RANGE)
-    camera.rotation.z = lerpf(camera.rotation.z, -dir * 0.06 + _zone_roll_extra, delta * 5.0)
+    # ยานเอียงตามการเลี้ยว (ภาพห้องนักบินเอียงตามใน cockpit_fx.gd)
+    camera.rotation.z = lerpf(camera.rotation.z, -dir * 0.10 + _zone_roll_extra, delta * 5.0)
     TouchInput.steer_x_norm = camera.position.x / STEER_RANGE
 
 # ────────────────────────────────────────────────────────────────
@@ -1108,26 +1130,27 @@ func _make_trail(col_start: Color, col_end: Color, amount: int, life: float, siz
     tr.mesh = quad
     return tr
 
-func _spawn_meteor_obstacle() -> void:
+func _build_meteor_obstacle() -> Node3D:
     # หินร้อนลุกไฟ: พื้นผิวหินจริง เรืองแสงส้มตามร่อง + แสงส้มส่องรอบตัว + หางไฟ
     var rock := AsteroidFactory.make(0.8, AsteroidFactory.material(Color(0.45, 0.36, 0.33), 1.6))
     var root := Node3D.new()
     root.set_meta("spin_children", true)
     root.add_child(rock)
-    var glow := OmniLight3D.new()
-    glow.light_color = Color(1.0, 0.55, 0.18)
-    glow.light_energy = 1.2
-    glow.omni_range = 5.0
-    glow.position = Vector3(0.0, 0.0, -1.6)   # อยู่ด้านหน้าก้อน (ทิศที่พุ่ง) ส่องหินรอบ ๆ ไม่ใช่ตัวเองจนจ้า
-    root.add_child(glow)
+    # (ไม่ใส่ OmniLight — ไฟต่อวัตถุทำให้เครื่องสเปกต่ำกระตุก; ใช้ emission ของหินแทน)
     root.add_child(_make_trail(Color(1.0, 0.55, 0.15, 0.40), Color(0.60, 0.12, 0.02, 0.0), 60, 0.7, 1.1))
     root.add_child(_make_trail(Color(0.35, 0.30, 0.30, 0.35), Color(0.20, 0.18, 0.18, 0.0), 30, 1.4, 1.4, false))  # ควันหลังไฟ
+    return root
+
+func _spawn_meteor_obstacle() -> void:
+    var root := _take("meteor")
+    if root == null:
+        root = _build_meteor_obstacle()
     # เล็งตำแหน่งยานตอนเกิด → ต้องเลี้ยวหลบ (เลี้ยวพ้นได้ทันใน ~0.3 วิ มีเวลาเห็นราว 2 วิ)
     var x := clampf(camera.position.x + randf_range(-0.6, 0.6), -LANE_HALF, LANE_HALF)
     root.position = Vector3(x, BAR_Y, camera.position.z - SPAWN_AHEAD)
     _add_mover(root, "meteor", Vector3(0.0, 0.0, randf_range(METEOR_SPEED_MIN, METEOR_SPEED_MAX)))
 
-func _spawn_comet_obstacle() -> void:
+func _build_comet_obstacle() -> Node3D:
     if _comet_ice_mat == null:
         # โคม่า: แผ่นแสงฟ้านุ่ม ๆ หันหากล้องเสมอ
         _comet_ice_mat = StandardMaterial3D.new()
@@ -1149,12 +1172,50 @@ func _spawn_comet_obstacle() -> void:
     coma.material_override = _comet_ice_mat
     root.add_child(coma)
     root.add_child(_make_trail(Color(0.60, 0.88, 1.0, 0.30), Color(0.20, 0.45, 1.0, 0.0), 420, 1.6, 0.75, false))
+    return root
+
+func _spawn_comet_obstacle() -> void:
+    var root := _take("comet")
+    if root == null:
+        root = _build_comet_obstacle()
     # เกิดฝั่งหนึ่งของเลน แล้วเฉียงข้ามไปอีกฝั่ง
     var side := -1.0 if randf() < 0.5 else 1.0
     root.position = Vector3(side * randf_range(LANE_HALF * 0.4, LANE_HALF), BAR_Y,
                             camera.position.z - SPAWN_AHEAD)
     _add_mover(root, "comet", Vector3(-side * randf_range(COMET_DRIFT_MIN, COMET_DRIFT_MAX), 0.0,
                                       randf_range(COMET_SPEED_MIN, COMET_SPEED_MAX)))
+
+# ── Pool ของวัตถุที่มี particle (อุกกาบาตไฟ/ดาวหาง/ฝุ่นดาว) ─────────────
+# การสร้าง CPUParticles3D ใหม่ระหว่างเล่นทำให้ renderer Compatibility (เว็บ/iGPU) ค้าง 70–150ms
+# จึงเก็บวัตถุที่ใช้แล้วไว้ใช้ซ้ำ (ซ่อน → นำกลับมาแสดงที่ตำแหน่งใหม่ + restart particle)
+var _pool: Dictionary = {}
+
+func _release(m: Node3D) -> void:
+    if m.has_meta("pool_kind"):
+        m.visible = false
+        m.position = Vector3(0.0, -500.0, 0.0)
+        if m.has_meta("prev_rel"):
+            m.remove_meta("prev_rel")
+        var k: String = m.get_meta("pool_kind")
+        if not _pool.has(k):
+            _pool[k] = []
+        _pool[k].append(m)
+    else:
+        m.queue_free()
+
+func _take(kind: String) -> Node3D:
+    var arr: Array = _pool.get(kind, [])
+    while not arr.is_empty():
+        var n = arr.pop_back()
+        if is_instance_valid(n):
+            n.visible = true
+            n.set_meta("hit", false)
+            return n
+    return null
+
+func _restart_particles(n: Node) -> void:
+    for c in n.find_children("*", "CPUParticles3D", true, false):
+        (c as CPUParticles3D).restart()
 
 func _add_mover(root: Node3D, kind: String, vel: Vector3) -> void:
     root.set_meta("type",  "threat")
@@ -1163,7 +1224,11 @@ func _add_mover(root: Node3D, kind: String, vel: Vector3) -> void:
     root.set_meta("zone",  "middle")
     root.set_meta("vel",   vel)
     root.set_meta("hit_r", MOVER_HIT_R)
-    meteor_root.add_child(root)
+    root.set_meta("pool_kind", kind)
+    if root.get_parent() == null:
+        meteor_root.add_child(root)
+    else:
+        _restart_particles(root)
     _active_meteors.append(root)
 
 # ────────────────────────────────────────────────────────────────
@@ -1175,6 +1240,15 @@ var _haze_rect: ColorRect = null
 var _haze_label: Label = null
 
 func _spawn_dust_cloud(pos: Vector3, width: float) -> void:
+    var reuse := _take("dust")
+    if reuse:
+        reuse.position = pos
+        for pc in reuse.find_children("*", "CPUParticles3D", true, false):
+            (pc as CPUParticles3D).emission_box_extents = Vector3(width * 0.5, 0.8, 1.2)
+            (pc as CPUParticles3D).restart()
+        reuse.set_meta("half_w", width * 0.5)
+        _active_meteors.append(reuse)
+        return
     var cloud := Node3D.new()
     cloud.position = pos
     var puffs := CPUParticles3D.new()
@@ -1218,8 +1292,47 @@ func _spawn_dust_cloud(pos: Vector3, width: float) -> void:
     cloud.set_meta("hit",    false)
     cloud.set_meta("zone",   "middle")
     cloud.set_meta("half_w", width * 0.5)
+    cloud.set_meta("pool_kind", "dust")
     meteor_root.add_child(cloud)
     _active_meteors.append(cloud)
+
+# ── อุ่น shader ระหว่างนับถอยหลัง ─────────────────────────────────
+# เครื่องสเปกต่ำ (iGPU) คอมไพล์ shader ตอนวัตถุชนิดใหม่โผล่บนจอครั้งแรก → เกมสะดุดกลางเล่น
+# จึงสร้างอุปสรรค/ไอเทมทุกชนิดไว้ไกล ๆ ข้างหน้าให้ถูกวาดตั้งแต่ตอนนับถอยหลัง แล้วลบทิ้ง
+func _warm_up_shaders() -> void:
+    var before := _active_meteors.size()
+    var z := camera.position.z - 120.0
+    _spawn_bar(-3.0, 1.4, z)
+    _spawn_debris_bar(3.0, 1.4, z)
+    _spawn_dust_cloud(Vector3(0.0, BAR_Y, z), 2.0)
+    _spawn_dust_cloud(Vector3(1.5, BAR_Y, z), 2.0)
+    _spawn_meteor_obstacle()
+    _spawn_comet_obstacle()
+    for t in ["shield", "energy", "score", "quiz"]:
+        var mid: String = _model_for(t)
+        if not mid.is_empty() and _powerup_packed.has(mid):
+            _spawn_powerup_node(t, mid, Vector3(randf_range(-4.0, 4.0), BAR_Y, z))
+    var warm: Array = _active_meteors.slice(before)
+    _active_meteors.resize(before)   # ไม่ให้ชน/ไม่แสดงชื่อ
+    for n in warm:
+        (n as Node3D).position.z = z
+    _haze_rect.color.a = 0.0
+    # สร้างสำรองไว้ในคลังเพิ่ม (อุกกาบาต/ดาวหาง/ฝุ่น อาจอยู่บนจอพร้อมกันได้หลายลูก)
+    for i in 2:
+        var mt := _build_meteor_obstacle()
+        mt.set_meta("pool_kind", "meteor")
+        mt.position = Vector3(-6.0 + i * 2.0, BAR_Y, z)
+        meteor_root.add_child(mt)
+        warm.append(mt)
+        var ct := _build_comet_obstacle()
+        ct.set_meta("pool_kind", "comet")
+        ct.position = Vector3(6.0 - i * 2.0, BAR_Y, z)
+        meteor_root.add_child(ct)
+        warm.append(ct)
+    await get_tree().create_timer(1.2).timeout
+    for n in warm:
+        if is_instance_valid(n):
+            _release(n)   # ชนิดที่มี pool → เก็บไว้ใช้ซ้ำ, อื่น ๆ → ลบ
 
 func _setup_dust_haze() -> void:
     var layer := CanvasLayer.new()
@@ -1257,7 +1370,7 @@ func _update_dust_haze(delta: float) -> void:
         _dust_hold -= delta
     elif _dust_haze > 0.0:
         _dust_haze = maxf(0.0, _dust_haze - delta / DUST_HAZE_FADE)
-    _haze_rect.color.a = _dust_haze * 0.80
+    _haze_rect.color.a = _dust_haze * 0.60
     _haze_label.modulate.a = clampf(_dust_haze * 1.5, 0.0, 1.0)
 
 # overlay ใช้ซ่อนกรอบเตือนภัยตอนอยู่ในฝุ่น (ฝุ่นบังการมองเห็นจริง ๆ)
@@ -1425,13 +1538,9 @@ func _spawn_powerup_node(obs_type: String, model_id: String, spawn_pos: Vector3)
     for anim_node in node.find_children("*", "AnimationPlayer", true, false):
         (anim_node as AnimationPlayer).stop()
 
-    # เพิ่ม OmniLight3D เพื่อให้สว่างโดดเด่นในอวกาศมืด
-    var light := OmniLight3D.new()
-    light.light_color  = glow
-    light.light_energy = ITEM_LIGHT_ENERGY
-    light.omni_range   = 4.0
-    light.light_bake_mode = Light3D.BAKE_DISABLED
-    node.add_child(light)
+    # ไม่ใส่ OmniLight ต่อไอเทมแล้ว: renderer แบบ Compatibility (เว็บ/เครื่องสเปกต่ำ) ต้องคอมไพล์
+    # shader ของหินทุกก้อนใหม่ทุกครั้งที่จำนวนไฟที่ส่องถึงเปลี่ยน → เกมค้าง ~130ms ทุกครั้งที่ไอเทมโผล่
+    # ไอเทมเรืองแสงด้วย emission อยู่แล้ว
 
     meteor_root.add_child(node)
     _active_meteors.append(node)
@@ -1557,7 +1666,7 @@ func _update_meteors(delta: float) -> void:
         if m.position.z > cam_z + KILL_BEHIND:
             if m.get_meta("type") == "threat" and not m.get_meta("hit"):
                 GameManager.add_score(5)
-            m.queue_free()
+            _release(m)
             to_remove.append(m)
             continue
 
@@ -1576,7 +1685,7 @@ func _update_meteors(delta: float) -> void:
                         m.set_meta("hit", true)
                         _on_hit(m)
                         if m.get_meta("type") != "dust":   # เมฆฝุ่นไม่หายไป บินทะลุผ่าน
-                            m.queue_free()
+                            _release(m)
                             to_remove.append(m)
             continue
 
@@ -1589,7 +1698,7 @@ func _update_meteors(delta: float) -> void:
                 if absf(m.position.x - cam_x) < float(m.get_meta("hit_r")) + SHIP_HALF_W * 0.5:
                     m.set_meta("hit", true)
                     _on_hit(m)
-                    m.queue_free()
+                    _release(m)
                     to_remove.append(m)
             continue
 
@@ -1786,35 +1895,35 @@ const ZONE_DATA: Array[Dictionary] = [
     },
     {   # Zone 1 · Nebula Tunnel
         "start": 0.17, "end": 0.34,
-        "fog": 0.006, "fog_col": Color(0.12, 0.03, 0.26),
+        "fog": 0.0015, "fog_col": Color(0.12, 0.03, 0.26),
         "amb": Color(0.28, 0.06, 0.52), "amb_e": 0.30,
         "variant": "crystal", "pitch": 0.00, "roll_spd": 0.008,
         "planet": { "col": Color(0.25, 0.08, 0.55), "r": 16.0, "pos": Vector3(28.0, 7.0, -90.0), "glow": true },
     },
     {   # Zone 2 · Planet Descent
         "start": 0.34, "end": 0.51,
-        "fog": 0.005, "fog_col": Color(0.04, 0.14, 0.32),
+        "fog": 0.0012, "fog_col": Color(0.04, 0.14, 0.32),
         "amb": Color(0.06, 0.20, 0.42), "amb_e": 0.28,
         "variant": "ice", "pitch": -0.08, "roll_spd": 0.00,
         "planet": { "col": Color(0.12, 0.45, 0.22), "r": 28.0, "pos": Vector3(-22.0, -6.0, -110.0), "glow": false },
     },
     {   # Zone 3 · Solar Storm
         "start": 0.51, "end": 0.68,
-        "fog": 0.004, "fog_col": Color(0.24, 0.07, 0.01),
+        "fog": 0.0012, "fog_col": Color(0.24, 0.07, 0.01),
         "amb": Color(0.60, 0.16, 0.02), "amb_e": 0.38,
         "variant": "volcanic", "pitch": 0.04, "roll_spd": 0.00,
         "planet": { "col": Color(1.00, 0.55, 0.05), "r": 45.0, "pos": Vector3(18.0, -22.0, -130.0), "glow": true },
     },
     {   # Zone 4 · Space Station
         "start": 0.68, "end": 0.85,
-        "fog": 0.002, "fog_col": Color(0.02, 0.12, 0.24),
+        "fog": 0.0008, "fog_col": Color(0.02, 0.12, 0.24),
         "amb": Color(0.05, 0.26, 0.44), "amb_e": 0.32,
         "variant": "metallic", "pitch": 0.00, "roll_spd": 0.00,
         "planet": { "col": Color(0.38, 0.48, 0.62), "r": 20.0, "pos": Vector3(-30.0, 9.0, -85.0), "glow": false },
     },
     {   # Zone 5 · Wormhole Sprint (final)
         "start": 0.85, "end": 1.01,
-        "fog": 0.010, "fog_col": Color(0.14, 0.01, 0.30),
+        "fog": 0.0020, "fog_col": Color(0.14, 0.01, 0.30),
         "amb": Color(0.32, 0.02, 0.65), "amb_e": 0.42,
         "variant": "plasma", "pitch": 0.00, "roll_spd": 0.06,
         "planet": {},
@@ -1853,12 +1962,14 @@ func _update_zone(delta: float) -> void:
     # ── Environment: fog & ambient ────────────────────────────────
     if _env != null:
         var tfog := z["fog"] as float
-        _env.fog_enabled = (tfog > 0.001)
-        if _env.fog_enabled:
-            _env.fog_density     = lerpf(_env.fog_density, tfog, delta * 1.2)
-            _env.fog_light_color = _env.fog_light_color.lerp(z["fog_col"] as Color, delta * 1.2)
+        # หมอกเบาบางเฉพาะวัตถุไกล ๆ — ไม่ทาสีท้องฟ้า (fog_sky_affect = 0) ไม่งั้นเนบิวลาหายเป็นสีพื้นเรียบ
+        # เปิดหมอกตลอด (ปรับแค่ความหนา) — การเปิด/ปิดหมอกทำให้ renderer Compatibility คอมไพล์ shader ใหม่ทั้งฉาก
+        _env.fog_sky_affect = 0.0
+        _env.fog_enabled = true
+        _env.fog_density     = lerpf(_env.fog_density, tfog, delta * 1.2)
+        _env.fog_light_color = _env.fog_light_color.lerp(z["fog_col"] as Color, delta * 1.2)
         _env.ambient_light_color  = _env.ambient_light_color.lerp(z["amb"] as Color, delta * 0.7)
-        _env.ambient_light_energy = lerpf(_env.ambient_light_energy, z["amb_e"] as float, delta * 0.7)
+        _env.ambient_light_energy = lerpf(_env.ambient_light_energy, (z["amb_e"] as float) * 0.6, delta * 0.7)
 
     # ── Camera: pitch offset ──────────────────────────────────────
     _zone_pitch = lerpf(_zone_pitch, z["pitch"] as float, delta * 1.5)

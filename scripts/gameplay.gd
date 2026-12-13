@@ -165,6 +165,13 @@ func _build_cockpit_overlay() -> void:
 	overlay_layer.add_child(frame_ctrl)
 
 	_cockpit_overlay = overlay_layer
+	# เอฟเฟกต์เอียงยาน / แสงความเร็วตอนบูสต์ / เตือนใกล้หมด
+	var fx := Node.new()
+	fx.name = "CockpitFX"
+	fx.set_script(load("res://scripts/cockpit_fx.gd"))
+	fx.set("cockpit_layer", overlay_layer)
+	fx.set("camera", world_3d.camera)
+	add_child(fx)
 	frame_ctrl.set_cockpit_ref(world_3d)
 	_update_overlay_visibility()
 	GameSettings.settings_changed.connect(_update_overlay_visibility)
