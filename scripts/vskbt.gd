@@ -185,6 +185,9 @@ func close_keyboard() -> void:
         return
     _is_open = false
     visible = false
+    # ปล่อยโฟกัสช่องกรอก — ไม่งั้นแตะช่องเดิมอีกครั้งจะไม่เกิด focus_entered และคีย์บอร์ดไม่ขึ้น
+    if _target and is_instance_valid(_target):
+        _target.release_focus()
     _target = null
     keyboard_closed.emit()
 

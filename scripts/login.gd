@@ -252,6 +252,14 @@ func _setup_virtual_keyboard() -> void:
         _vskbt.show_for(name_input)   # เปิดอยู่แล้วก็ย้ายเป้าหมายมาที่ช่องนี้ (กันพิมพ์รหัสผ่านลงช่องชื่อ)
     )
 
+    # แตะช่องที่โฟกัสอยู่แล้ว (focus_entered ไม่เกิดซ้ำ) → เปิดคีย์บอร์ดด้วย
+    for le: LineEdit in [name_input, admin_password_input]:
+        le.gui_input.connect(func(ev: InputEvent) -> void:
+            var tap: bool = (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) \
+                    or (ev is InputEventScreenTouch and ev.pressed)
+            if tap and not _vskbt.is_open():
+                _vskbt.show_for(le))
+
     # กดช่อง admin password → เปิด keyboard
     admin_password_input.focus_entered.connect(func() -> void:
         _vskbt.show_for(admin_password_input)   # เปิดอยู่แล้วก็ย้ายเป้าหมายมาที่ช่องนี้ (กันพิมพ์รหัสผ่านลงช่องชื่อ)
