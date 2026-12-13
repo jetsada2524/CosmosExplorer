@@ -61,6 +61,10 @@ func _build_ui() -> void:
         GameSettings.idle_timeout, 30.0, 600.0, 10.0)
     idle_spin.value_changed.connect(GameSettings.set_idle_timeout)
 
+    var quiz_spin := _add_spin_row(content, "เวลาตอบคำถาม (วินาที)",
+        GameSettings.quiz_time, 5.0, 120.0, 5.0)
+    quiz_spin.value_changed.connect(GameSettings.set_quiz_time)
+
     var bgm_spin := _add_spin_row(content, "ระดับเสียงเพลง (%)",
         GameSettings.bgm_volume * 100.0, 0.0, 100.0, 5.0)
     bgm_spin.value_changed.connect(func(v: float): GameSettings.set_bgm_volume(v / 100.0))

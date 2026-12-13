@@ -26,6 +26,14 @@ const ANSWER_FONT_LONG := 21      # ขนาดตัวอักษรสำ�
 var _correct_index: int  = -1
 var _answered:      bool = false
 
+# นับถอยหลัง: ตอบคำถาม (GameSettings.quiz_time) → หลังตอบ/หมดเวลา นับ 3 วิ กลับสู่เกม
+const RETURN_SECONDS := 3.0
+enum Phase { IDLE, ANSWER, RETURN }
+var _phase: int = Phase.IDLE
+var _time_left: float = 0.0
+var _cur_q: Dictionary = {}
+const C_TITLE := Color(1.0, 0.86, 1.0)
+
 func _ready() -> void:
     layer = 10   # วางบนสุด
     process_mode = Node.PROCESS_MODE_ALWAYS
@@ -37,6 +45,48 @@ func _ready() -> void:
     _panel_offsets = [panel.offset_left, panel.offset_top, panel.offset_right, panel.offset_bottom]
     _apply_styles()
     _start_art_pulse()
+
+func _process(delta: float) -> void:
+    if _phase == Phase.IDLE or not visible:
+        return
+    _time_left -= delta
+    if _phase == Phase.ANSWER:
+        if _time_left <= 0.0:
+            _on_time_up()
+            return
+        var secs := ceili(_time_left)
+        quiz_title.text = "⏱ เหลือเวลา %d วินาที" % secs
+        quiz_title.add_theme_color_override("font_color",
+            Color(1.0, 0.35, 0.35) if secs <= 5 else C_TITLE)
+    elif _phase == Phase.RETURN:
+        if _time_left <= 0.0:
+            _phase = Phase.IDLE
+            _close_quiz()
+            return
+        quiz_title.text = "🚀 กลับสู่เกมใน %d" % ceili(_time_left)
+        quiz_title.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
+
+# หมดเวลาตอบ → ล็อกปุ่ม เฉลยคำตอบที่ถูก แล้วนับ 3 วิ กลับเกม (ไม่ได้รางวัล ไม่เสีย HP)
+func _on_time_up() -> void:
+    if _answered:
+        return
+    _answered = true
+    var btns := answer_container.get_children()
+    for b in btns:
+        b.disabled = true
+    if btns.size() > _correct_index:
+        btns[_correct_index].modulate = Color(0.3, 1.0, 0.4)
+    feedback_label.text = "⏰ หมดเวลา!\n" + _cur_q.get("fun_fact", "")
+    _set_feedback_style(false)
+    SoundManager.play_sfx("quiz_wrong")
+    _show_result()
+
+func _show_result() -> void:
+    quiz_art.hide()
+    _set_compact(true)
+    feedback_panel.show()
+    _phase = Phase.RETURN
+    _time_left = RETURN_SECONDS
 
 func _apply_styles() -> void:
     _apply_frame_texture()
@@ -78,6 +128,9 @@ func show_quiz() -> void:
 
     _answered       = false
     _correct_index  = q.get("correct", 0)
+    _cur_q          = q
+    _phase          = Phase.ANSWER
+    _time_left      = GameSettings.quiz_time
 
     question_label.text = q.get("question", "")
     feedback_panel.hide()
@@ -149,14 +202,13 @@ func _on_answer_pressed(idx: int, q: Dictionary) -> void:
         _set_feedback_style(false)
         SoundManager.play_sfx("quiz_wrong")
 
-    quiz_art.hide()   # เอาเครื่องหมาย ? ออก แล้วแสดงกล่องผลแทนที่
-    _set_compact(true)
-    feedback_panel.show()
-    close_timer.wait_time = 5.0
-    close_timer.start()
+    _show_result()   # เอาเครื่องหมาย ? ออก แสดงกล่องผล + นับ 3 วิ กลับสู่เกม
 
 # ──────────────────────────────────────────────────────────────
 func _close_quiz() -> void:
+    _phase = Phase.IDLE
+    quiz_title.text = "Science Quiz!"
+    quiz_title.add_theme_color_override("font_color", C_TITLE)
     hide()
     get_tree().paused = false
     # resume_from_quiz() ใน gameplay.gd จัดการ unpausing ให้แล้ว

@@ -38,6 +38,7 @@ var idle_timeout: float = 90.0   # ไม่มีการแตะกี่ว
 var bgm_volume:   float = 0.8    # 0.0–1.0
 var sfx_volume:   float = 1.0    # 0.0–1.0
 var difficulty:   int   = 1      # 0 = ง่าย, 1 = ปกติ, 2 = ยาก (บวก/ลบจากความยากของดาว)
+var quiz_time:    float = 20.0   # เวลาตอบคำถามจากกล่องคำถาม (วินาที)
 
 const DIFFICULTY_NAMES: Array[String] = ["ง่าย", "ปกติ", "ยาก"]
 
@@ -55,6 +56,7 @@ const DEFAULTS: Dictionary = {
     "bgm_volume":            0.8,
     "sfx_volume":            1.0,
     "difficulty":            1,
+    "quiz_time":             20.0,
 }
 
 func _ready() -> void:
@@ -125,6 +127,10 @@ func set_sfx_volume(v: float) -> void:
     _apply_volumes()
     settings_changed.emit()
 
+func set_quiz_time(v: float) -> void:
+    quiz_time = clampf(v, 5.0, 120.0)
+    settings_changed.emit()
+
 func set_difficulty(v: int) -> void:
     difficulty = clampi(v, 0, 2)
     settings_changed.emit()
@@ -152,6 +158,7 @@ func reset_to_defaults() -> void:
     bgm_volume             = DEFAULTS["bgm_volume"]
     sfx_volume             = DEFAULTS["sfx_volume"]
     difficulty             = DEFAULTS["difficulty"]
+    quiz_time              = DEFAULTS["quiz_time"]
     _apply_volumes()
     settings_changed.emit()   # -> เขียนทับไฟล์ user://game_settings.json ด้วยค่าเริ่มต้น
 
@@ -172,6 +179,7 @@ func _to_save_dict() -> Dictionary:
         "bgm_volume":            bgm_volume,
         "sfx_volume":            sfx_volume,
         "difficulty":            difficulty,
+        "quiz_time":             quiz_time,
     }
 
 func _save_to_file() -> void:
@@ -260,3 +268,4 @@ func load_data() -> void:
     bgm_volume             = clampf(float(d.get("bgm_volume", bgm_volume)), 0.0, 1.0)
     sfx_volume             = clampf(float(d.get("sfx_volume", sfx_volume)), 0.0, 1.0)
     difficulty             = clampi(int(d.get("difficulty", difficulty)), 0, 2)
+    quiz_time              = clampf(float(d.get("quiz_time", quiz_time)), 5.0, 120.0)
