@@ -457,6 +457,46 @@ func _hp_color() -> Color:
 #  Position from ship_layout "boost" Rect2
 # ═══════════════════════════════════════════════════════════════
 func _draw_boost_panel(W: float, H: float, layout: Dictionary) -> void:
+    if layout.get("art_buttons", false):
+        _draw_art_buttons(W, H, layout)
+        return
+    _draw_boost_panel_overlay(W, H, layout)
+
+# ปุ่มที่วาดอยู่ในภาพห้องนักบิน: กดค้าง = แสงสีประจำยานเรืองทับปุ่ม, BOOST หมด = ปุ่มมืดลง + "ชาร์จ..."
+func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
+    var acc: Color = layout.get("accent", Color(0.4, 0.9, 1.0))
+    var pairs := [[layout.steer_l, TouchInput.is_steering_left],
+                  [layout.steer_r, TouchInput.is_steering_right],
+                  [layout.boost, TouchInput.is_boosting and GameManager.can_boost()]]
+    for p in pairs:
+        if not p[1]:
+            continue
+        var f: Rect2 = p[0]
+        var r := Rect2(W * f.position.x, H * f.position.y, W * f.size.x, H * f.size.y)
+        _draw_press_glow(r, acc)
+    if GameManager.boost_locked:
+        var br: Rect2 = layout.boost
+        var r := Rect2(W * br.position.x, H * br.position.y, W * br.size.x, H * br.size.y)
+        _draw_rounded_rect(r, minf(r.size.x, r.size.y) * 0.22, Color(0.05, 0.05, 0.08, 0.6))
+        var font := ThemeDB.fallback_font
+        var col := Color(1.0, 0.85, 0.35, 0.6 + 0.4 * absf(sin(Time.get_ticks_msec() * 0.004)))
+        var pos := Vector2(r.position.x - 40.0, r.position.y - 4.0)
+        draw_string(font, pos + Vector2(2, 2), "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, Color(0, 0, 0, 0.6))
+        draw_string(font, pos, "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, col)
+
+# แสงเรืองนุ่ม ๆ ทรงรีตามขนาดปุ่ม (ไม่มีกรอบ — ปุ่มในภาพบางลำเอียง กรอบตรงจะไม่ตรงปุ่ม)
+func _draw_press_glow(r: Rect2, acc: Color) -> void:
+    var c := r.get_center()
+    var sx := r.size.x * 0.62
+    var sy := r.size.y * 0.62
+    draw_set_transform(c, 0.0, Vector2(sx, sy))
+    for i in 7:
+        var k := 1.0 - float(i) / 7.0
+        draw_circle(Vector2.ZERO, 0.55 + 0.75 * k, Color(acc.lightened(0.3), 0.10 + 0.05 * (1.0 - k)))
+    draw_circle(Vector2.ZERO, 0.55, Color(1, 1, 1, 0.12))
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _draw_boost_panel_overlay(W: float, H: float, layout: Dictionary) -> void:
     # ปุ่มเลี้ยวซ้าย/ขวา + BOOST: ไม่กด = วางภาพปุ่มปกติทับ, กดค้าง = ไม่วาด (เห็นปุ่มเรืองแสงในภาพห้องนักบิน)
     _draw_idle_button(_steer_left_tex,  layout.steer_l, W, H, TouchInput.is_steering_left)
     _draw_idle_button(_steer_right_tex, layout.steer_r, W, H, TouchInput.is_steering_right)
