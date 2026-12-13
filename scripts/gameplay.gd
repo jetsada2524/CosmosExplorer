@@ -144,6 +144,20 @@ func _build_cockpit_overlay() -> void:
 	overlay_layer.layer = 8
 	add_child(overlay_layer)
 
+	# พื้นรองใต้คอนโซล (ใหญ่กว่าจอ) — ตอนห้องนักบินเอียงตามการเลี้ยว มุมล่างจะไม่เห็นอวกาศ/ดาวลอดผ่าน
+	var backing := ColorRect.new()
+	backing.name = "ConsoleBacking"
+	backing.color = Color(0.17, 0.19, 0.27)
+	backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backing.anchor_left = 0.0
+	backing.anchor_right = 1.0
+	backing.anchor_top = 0.62
+	backing.anchor_bottom = 1.0
+	backing.offset_left = -300.0
+	backing.offset_right = 300.0
+	backing.offset_bottom = 400.0
+	overlay_layer.add_child(backing)
+
 	# รูป interior ยานตามที่ผู้เล่นเลือก
 	var avatar_idx := clampi(GameManager.player_avatar, 0, SHIP_INSIDE_TEXTURES.size() - 1)
 	var inside_tex := load(SHIP_INSIDE_TEXTURES[avatar_idx]) as Texture2D

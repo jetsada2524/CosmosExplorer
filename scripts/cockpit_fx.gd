@@ -64,7 +64,8 @@ func _process(delta: float) -> void:
 	if cockpit_layer:
 		var vs := get_viewport().get_visible_rect().size
 		var c := vs * 0.5
-		var rot := deg_to_rad(-TILT_MAX_DEG) * _tilt   # เลี้ยวขวา → ยานเอียงขวา (ภาพหมุนทวนเข็ม)
+		# เลี้ยวซ้าย (_tilt < 0) → ห้องนักบินเอียงซ้าย = ด้านซ้ายต่ำลง (หมุนทวนเข็มบนจอ = มุมติดลบ)
+		var rot := deg_to_rad(TILT_MAX_DEG) * _tilt
 		var sc := lerpf(1.0, TILT_SCALE, absf(_tilt))
 		cockpit_layer.transform = Transform2D(rot, Vector2(sc, sc), 0.0, c) * Transform2D(0.0, -c)
 

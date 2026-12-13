@@ -569,9 +569,10 @@ const LABEL_INFO: Dictionary = {
     "score":    ["⭐ +50 คะแนน",      Color(1.00, 0.85, 0.30)],
     "quiz":     ["❓ คำถาม",          Color(0.80, 0.65, 1.00)],
 }
-const LABEL_NEAR := 7.0      # ใกล้กว่านี้ (หน่วย) ข้อความจางหาย — ไม่บังตอนกำลังจะถึง
-const LABEL_FAR  := 50.0     # ไกลกว่านี้ยังไม่แสดง (~2–3.5 วิ ก่อนถึงยาน) — ไกลกว่านี้วัตถุกระจุกกลางจอ
-const LABEL_FADE := 10.0
+# แสดงตามเวลาที่เหลือก่อนถึงยาน (ไม่ใช่ระยะ) — ตอนกด BOOST ยานเร็วขึ้น ข้อความยังขึ้นนานพอให้อ่าน
+const LABEL_T_NEAR := 0.45   # วินาที — ใกล้กว่านี้ข้อความจางหาย ไม่บังตอนกำลังจะถึง
+const LABEL_T_FAR  := 3.2    # วินาที — ไกลกว่านี้ยังไม่แสดง
+const LABEL_MAX_AHEAD := 75.0  # แต่ไม่เกินระยะนี้ (ไกลกว่านี้วัตถุกระจุกกลางจอ ข้อความจะซ้อน)
 const LABEL_FS   := 24
 
 # ข้อความชื่อใต้วัตถุ (ไม่มีกรอบ/วงกลม — ตามข้อ 1.4) ให้ผู้เล่นรู้ว่าจะหลบหรือชนเพื่อเก็บ
@@ -586,6 +587,7 @@ func _draw_object_labels(W: float, H: float) -> void:
     var font := get_theme_default_font()
     var bottom := H * float(_layout.get("dash_top", 0.6)) - 8.0   # ไม่ให้ข้อความทับคอนโซล
     var cam_pos := cam.global_position
+    var spd: float = _cockpit_3d.current_speed()
     var cands: Array = []   # [ahead, screen pos, info, alpha]
     for m: Node3D in _cockpit_3d._active_meteors:
         if not is_instance_valid(m) or m.get_meta("hit", false):
@@ -597,9 +599,12 @@ func _draw_object_labels(W: float, H: float) -> void:
         if not LABEL_INFO.has(key):
             continue
         var ahead := cam_pos.z - m.global_position.z
-        if ahead < LABEL_NEAR or ahead > LABEL_FAR:
+        var closing := spd + ((m.get_meta("vel") as Vector3).z if m.has_meta("vel") else 0.0)
+        var t_arr := ahead / maxf(closing, 0.1)
+        if t_arr < LABEL_T_NEAR or t_arr > LABEL_T_FAR or ahead > LABEL_MAX_AHEAD:
             continue
-        var a := clampf((LABEL_FAR - ahead) / LABEL_FADE, 0.0, 1.0) * clampf((ahead - LABEL_NEAR) / 4.0, 0.0, 1.0)
+        var a := clampf((LABEL_T_FAR - t_arr) / 0.5, 0.0, 1.0) * clampf((t_arr - LABEL_T_NEAR) / 0.3, 0.0, 1.0) \
+                * clampf((LABEL_MAX_AHEAD - ahead) / 10.0, 0.0, 1.0)
         # จุดใต้วัตถุ (ไอเทมขยาย ~3 เท่า จึงต่ำกว่า)
         var drop := 1.7 if m.has_meta("is_powerup") else 1.1
         var anchor := m.global_position - Vector3(0.0, drop, 0.0)

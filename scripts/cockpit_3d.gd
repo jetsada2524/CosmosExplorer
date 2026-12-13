@@ -814,6 +814,11 @@ func _make_bg_comet(col: Color, vel: Vector3) -> Node3D:
     add_child(head)
     return head
 
+# ความเร็วยานปัจจุบัน (รวม BOOST) — ใช้คำนวณเวลาที่วัตถุจะมาถึง
+func current_speed() -> float:
+    var boosting := TouchInput.is_boosting and GameManager.can_boost()
+    return _fly_speed() * (BOOST_MULT if boosting else 1.0)
+
 func _move_ship(delta: float) -> void:
     var boosting := TouchInput.is_boosting and GameManager.can_boost()
     var spd: float = _fly_speed() * (BOOST_MULT if boosting else 1.0)
