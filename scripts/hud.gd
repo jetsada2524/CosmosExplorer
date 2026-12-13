@@ -817,31 +817,38 @@ func _cp_style(done: bool) -> StyleBoxFlat:
 func _apply_top_hud_style() -> void:
     var bold := _bold_font()
 
-    # ── PauseChip: ขอบม่วง | ไอคอนพักทอง | เส้นคั่น | ชื่อดาวสีทอง ──
+    # ── ปุ่มหยุดชั่วคราว (วงกลมแยกต่างหาก) | ป้ายชื่อดาว (แคปซูลข้าง ๆ) ──
     var pchip := get_node("PauseChip") as PanelContainer
     pchip.add_theme_stylebox_override("panel",
         _glow_pill(Color(0.52, 0.24, 0.95), Color(0.55, 0.20, 1.00, 0.55)))
-    pchip.offset_left = 16.0
     pchip.offset_top = 10.0
     pchip.custom_minimum_size = Vector2(0, TOP_CHIP_H)
-    (pchip.get_node("PauseRow") as HBoxContainer).add_theme_constant_override("separation", 14)
+    # ย้ายปุ่มพักออกจากแคปซูลชื่อดาว → ปุ่มกลมของตัวเอง (แตะง่ายขึ้น ไม่ปนกับชื่อดาว)
+    var pause_chip := PanelContainer.new()
+    pause_chip.name = "PauseButtonChip"
+    var round_sb := _glow_pill(Color(0.52, 0.24, 0.95), Color(0.55, 0.20, 1.00, 0.55))
+    round_sb.content_margin_left = 0
+    round_sb.content_margin_right = 0
+    round_sb.content_margin_top = 0
+    round_sb.content_margin_bottom = 0
+    pause_chip.add_theme_stylebox_override("panel", round_sb)
+    pause_chip.position = Vector2(16.0, 10.0)
+    pause_chip.custom_minimum_size = Vector2(TOP_CHIP_H, TOP_CHIP_H)
+    add_child(pause_chip)
+    move_child(pause_chip, pchip.get_index())
+    pause_btn.reparent(pause_chip, false)
+    pchip.get_node("PauseRow/PauseSep").queue_free()
+    pchip.offset_left = 16.0 + TOP_CHIP_H + 10.0
     pause_btn.text = ""
     pause_btn.icon = _hud_tex("res://assets/ui/hud_pause.png")
     pause_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    pause_btn.add_theme_constant_override("icon_max_width", 23)
-    pause_btn.custom_minimum_size = Vector2(30, 40)
+    pause_btn.add_theme_constant_override("icon_max_width", 24)
+    pause_btn.custom_minimum_size = Vector2(TOP_CHIP_H, TOP_CHIP_H)
     var flat := StyleBoxEmpty.new()
     for st in ["normal", "hover", "pressed", "focus", "disabled"]:
         pause_btn.add_theme_stylebox_override(st, flat)
     pause_btn.add_theme_color_override("icon_hover_color", Color(1.0, 1.0, 0.85))
     pause_btn.add_theme_color_override("icon_pressed_color", Color(0.85, 0.75, 0.5))
-    var sep := pchip.get_node("PauseRow/PauseSep") as VSeparator
-    var line := StyleBoxLine.new()
-    line.vertical = true
-    line.thickness = 3
-    line.color = Color(0.40, 0.28, 0.62, 0.95)
-    sep.add_theme_stylebox_override("separator", line)
-    sep.custom_minimum_size = Vector2(3, 34)
     var thai_bold := _emboldened(planet_name_lbl.get_theme_font("font"), 0.8)
     if thai_bold:
         planet_name_lbl.add_theme_font_override("font", thai_bold)
