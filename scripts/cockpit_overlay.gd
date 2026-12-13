@@ -490,9 +490,11 @@ func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
         draw_string(font, pos + Vector2(2, 2), "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, Color(0, 0, 0, 0.6))
         draw_string(font, pos, "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, col)
 
-# ปุ่มยุบ: ตัดภาพปุ่มจากภาพห้องนักบิน (ขอบไล่โปร่งใส → ไม่เห็นรอยตัดสี่เหลี่ยม) แล้ววาดทับ
-# ให้เล็กลงและเลื่อนลงตามความลึกการกด k (0..1) — ไม่ทำให้มืด/ไม่มีเงาดำ (ลูกค้าขอ)
-var _btn_tex: Dictionary = {}   # Rect2 (สัดส่วน) → ImageTexture ของปุ่มที่ตัดแล้ว
+# ปุ่มยุบ: สร้างภาพปุ่ม "ตอนกด" จากภาพห้องนักบินครั้งเดียว โดยบิดภาพ (warp) ให้ตรงกลางปุ่มจมลง
+# PRESS_SHIFT px แล้วค่อย ๆ ลดลงจนเป็น 0 ที่ขอบ → ขอบตรงกับภาพเดิมทุกพิกเซล ไม่มีรอยกรอบ/เงา/ภาพซ้อน
+# วาดทับตำแหน่งเดิมด้วยความทึบ k (0..1) — อยู่ใน layer เดียวกับภาพห้องนักบินจึงเอียงตามกัน
+const PRESS_SHIFT := 6.0
+var _btn_tex: Dictionary = {}   # Rect2 (สัดส่วน) → ImageTexture ของปุ่มตอนกด
 
 func _button_texture(frac: Rect2) -> Texture2D:
     if _btn_tex.has(frac):
@@ -503,18 +505,22 @@ func _button_texture(frac: Rect2) -> Texture2D:
     if img.is_compressed():
         img.decompress()
     var sz := Vector2(img.get_size())
-    var sub := img.get_region(Rect2i(Vector2i(frac.position * sz), Vector2i(frac.size * sz)))
-    sub.convert(Image.FORMAT_RGBA8)
-    var w := sub.get_width()
-    var h := sub.get_height()
-    var fe := maxf(2.0, minf(w, h) * 0.16)
+    var src := img.get_region(Rect2i(Vector2i(frac.position * sz), Vector2i(frac.size * sz)))
+    src.convert(Image.FORMAT_RGBA8)
+    var w := src.get_width()
+    var h := src.get_height()
+    # ระยะจมเป็นพิกเซลของภาพ (เทียบจอ 1920) และความกว้างช่วงไล่จากขอบ
+    var shift := PRESS_SHIFT * sz.x / 1920.0
+    var fe := maxf(2.0, minf(w, h) * 0.22)
+    var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
     for y in h:
         for x in w:
             var d := minf(minf(x, w - 1 - x), minf(y, h - 1 - y))
-            var c := sub.get_pixel(x, y)
-            c.a *= smoothstep(0.0, fe, d)
-            sub.set_pixel(x, y, c)
-    var t := ImageTexture.create_from_image(sub)
+            var sy := float(y) - shift * smoothstep(0.0, fe, d)
+            var y0 := clampi(floori(sy), 0, h - 1)
+            var y1 := mini(y0 + 1, h - 1)
+            out.set_pixel(x, y, src.get_pixel(x, y0).lerp(src.get_pixel(x, y1), sy - floorf(sy)))
+    var t := ImageTexture.create_from_image(out)
     _btn_tex[frac] = t
     return t
 
@@ -522,11 +528,8 @@ func _draw_pressed_button(r: Rect2, frac: Rect2, k: float) -> void:
     if cockpit_tex == null:
         return
     var t := _button_texture(frac)
-    if t == null:
-        return
-    var sc := 1.0 - 0.07 * k
-    var inner := Rect2(r.get_center() - r.size * sc * 0.5 + Vector2(0.0, r.size.y * 0.05 * k), r.size * sc)
-    draw_texture_rect(t, inner, false, Color.WHITE)
+    if t != null:
+        draw_texture_rect(t, r, false, Color(1, 1, 1, k))
 
 func _draw_boost_panel_overlay(W: float, H: float, layout: Dictionary) -> void:
     # ปุ่มเลี้ยวซ้าย/ขวา + BOOST: ไม่กด = วางภาพปุ่มปกติทับ, กดค้าง = ไม่วาด (เห็นปุ่มเรืองแสงในภาพห้องนักบิน)
