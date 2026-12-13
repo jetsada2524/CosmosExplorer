@@ -462,24 +462,8 @@ func _draw_boost_panel(W: float, H: float, layout: Dictionary) -> void:
         return
     _draw_boost_panel_overlay(W, H, layout)
 
-# ปุ่มที่วาดอยู่ในภาพห้องนักบิน: กด = ปุ่มยุบลง (ตัดภาพปุ่มจากภาพห้องนักบินมาวาดเล็กลง/ต่ำลง/มืดลง
-# บนหลุมเงา) แบบมีแอนิเมชัน, BOOST หมด = ปุ่มมืดลง + "ชาร์จ..."
-var cockpit_tex: Texture2D = null          # ภาพห้องนักบิน (gameplay.gd ตั้งให้)
-var _press: Dictionary = {}                # ชื่อปุ่ม → 0..1 ความลึกการกด (นุ่มนวล)
-const PRESS_SPEED := 14.0
-
+# ปุ่มที่วาดอยู่ในภาพห้องนักบิน: ไม่มีแอนิเมชันตอนกด (ลูกค้าขอ) — แสดงเฉพาะ BOOST หมด = ปุ่มมืดลง + "ชาร์จ..."
 func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
-    var pairs := [["l", layout.steer_l, TouchInput.is_steering_left],
-                  ["r", layout.steer_r, TouchInput.is_steering_right],
-                  ["b", layout.boost, TouchInput.is_boosting and GameManager.can_boost()]]
-    var dt := get_process_delta_time()
-    for p in pairs:
-        var target := 1.0 if p[2] else 0.0
-        var k: float = move_toward(float(_press.get(p[0], 0.0)), target, dt * PRESS_SPEED)
-        _press[p[0]] = k
-        if k > 0.01:
-            var f: Rect2 = p[1]
-            _draw_pressed_button(Rect2(W * f.position.x, H * f.position.y, W * f.size.x, H * f.size.y), f, k)
     if GameManager.boost_locked:
         var br: Rect2 = layout.boost
         var r := Rect2(W * br.position.x, H * br.position.y, W * br.size.x, H * br.size.y)
@@ -489,47 +473,6 @@ func _draw_art_buttons(W: float, H: float, layout: Dictionary) -> void:
         var pos := Vector2(r.position.x - 40.0, r.position.y - 4.0)
         draw_string(font, pos + Vector2(2, 2), "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, Color(0, 0, 0, 0.6))
         draw_string(font, pos, "ชาร์จ...", HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 80.0, 30, col)
-
-# ปุ่มยุบ: สร้างภาพปุ่ม "ตอนกด" จากภาพห้องนักบินครั้งเดียว โดยบิดภาพ (warp) ให้ตรงกลางปุ่มจมลง
-# PRESS_SHIFT px แล้วค่อย ๆ ลดลงจนเป็น 0 ที่ขอบ → ขอบตรงกับภาพเดิมทุกพิกเซล ไม่มีรอยกรอบ/เงา/ภาพซ้อน
-# วาดทับตำแหน่งเดิมด้วยความทึบ k (0..1) — อยู่ใน layer เดียวกับภาพห้องนักบินจึงเอียงตามกัน
-const PRESS_SHIFT := 6.0
-var _btn_tex: Dictionary = {}   # Rect2 (สัดส่วน) → ImageTexture ของปุ่มตอนกด
-
-func _button_texture(frac: Rect2) -> Texture2D:
-    if _btn_tex.has(frac):
-        return _btn_tex[frac]
-    var img := cockpit_tex.get_image()
-    if img == null:
-        return null
-    if img.is_compressed():
-        img.decompress()
-    var sz := Vector2(img.get_size())
-    var src := img.get_region(Rect2i(Vector2i(frac.position * sz), Vector2i(frac.size * sz)))
-    src.convert(Image.FORMAT_RGBA8)
-    var w := src.get_width()
-    var h := src.get_height()
-    # ระยะจมเป็นพิกเซลของภาพ (เทียบจอ 1920) และความกว้างช่วงไล่จากขอบ
-    var shift := PRESS_SHIFT * sz.x / 1920.0
-    var fe := maxf(2.0, minf(w, h) * 0.22)
-    var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
-    for y in h:
-        for x in w:
-            var d := minf(minf(x, w - 1 - x), minf(y, h - 1 - y))
-            var sy := float(y) - shift * smoothstep(0.0, fe, d)
-            var y0 := clampi(floori(sy), 0, h - 1)
-            var y1 := mini(y0 + 1, h - 1)
-            out.set_pixel(x, y, src.get_pixel(x, y0).lerp(src.get_pixel(x, y1), sy - floorf(sy)))
-    var t := ImageTexture.create_from_image(out)
-    _btn_tex[frac] = t
-    return t
-
-func _draw_pressed_button(r: Rect2, frac: Rect2, k: float) -> void:
-    if cockpit_tex == null:
-        return
-    var t := _button_texture(frac)
-    if t != null:
-        draw_texture_rect(t, r, false, Color(1, 1, 1, k))
 
 func _draw_boost_panel_overlay(W: float, H: float, layout: Dictionary) -> void:
     # ปุ่มเลี้ยวซ้าย/ขวา + BOOST: ไม่กด = วางภาพปุ่มปกติทับ, กดค้าง = ไม่วาด (เห็นปุ่มเรืองแสงในภาพห้องนักบิน)
